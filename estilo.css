@@ -1,0 +1,41 @@
+/* Folheto de cordel: capa em papel colorido, tinta preta, letreiro de tipo pesado. */
+:root{color-scheme:light dark;--papel:light-dark(#fff,#151311);--tinta:light-dark(#17130f,#eee8dd);--acorde:light-dark(#0a3aa8,#ffc94d);--duvida:light-dark(#8a2d6b,#f0a0d4);--fraco:light-dark(#5b544b,#b4ac9f)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--papel);color:var(--tinta);font:1.05rem/1.4 'Atkinson Hyperlegible',system-ui,sans-serif}
+a{color:inherit;text-underline-offset:.2em}a:focus-visible,input:focus-visible,input:focus-visible+label{outline:3px solid var(--acorde);outline-offset:2px}
+.capa{color:#17130f;border-bottom:6px solid #17130f;padding:1rem max(1rem,calc(50% - 24rem)) 1.5rem}
+.c0{background:#f6d24a}.c1{background:#f4a9bb}.c2{background:#9fcbe4}.c3{background:#a8d29b}
+h1{font:400 clamp(1.7rem,6vw,3rem)/1.12 'Alfa Slab One',Georgia,serif;margin:1.25rem 0 .5rem;text-wrap:balance;overflow-wrap:anywhere}
+.inicio h1{font-size:clamp(2.6rem,11vw,5rem);margin-top:1rem}
+h1 .num{display:inline-block;border:3px solid #17130f;padding:0 .3em;font-size:.6em;vertical-align:.2em}
+.capa p{margin:0;max-width:60ch}
+main{max-width:50rem;margin:0 auto;padding:1.25rem 1rem 5rem}
+.video iframe{display:block;width:100%;aspect-ratio:16/9;border:3px solid var(--tinta)}
+.aviso{margin:1rem 0;padding:1rem;border:2px dashed var(--fraco)}
+.abas{margin-top:1.5rem}
+.abas input{position:absolute;opacity:0}
+.abas label{display:inline-block;padding:.6rem 1.4rem;border:3px solid var(--tinta);margin-right:.5rem;font-weight:700;cursor:pointer}
+.abas input:checked+label{background:var(--tinta);color:var(--papel)}
+section{display:none;margin-top:1.25rem}
+#a1:checked~.cifra{display:block}#a2:checked~.acordes{display:grid;grid-template-columns:repeat(auto-fill,minmax(8.5rem,1fr));gap:1.25rem .75rem}
+.cifra p{margin:0 0 .6rem;min-height:1em}
+.w{display:inline-block;vertical-align:bottom;white-space:pre}
+.w b{display:block;min-height:1.35em;color:var(--acorde);padding-right:.4em}.w b.d{color:var(--duvida);text-decoration:underline dotted}
+figure{margin:0;text-align:center}figcaption{font:400 1.25rem 'Alfa Slab One',Georgia,serif;color:var(--acorde)}
+svg{width:100%;max-width:9rem}line{stroke:currentColor;stroke-width:1.5}line.pestana{stroke-width:6}
+circle,rect{fill:currentColor}text{fill:currentColor;font-size:13px;text-anchor:middle}text.dedo{fill:var(--papel);font-weight:700;font-size:11px}
+.legenda{grid-column:1/-1;color:var(--fraco);max-width:60ch}
+nav{display:flex;justify-content:space-between;margin-top:2.5rem;font-weight:700}nav a{padding:.6rem 0}
+input[type=search]{width:100%;font:inherit;color:inherit;background:transparent;border:3px solid var(--tinta);padding:.7rem}
+ol{list-style:none;margin:1rem 0 0;padding:0}
+li a{display:grid;grid-template-columns:2.8rem 1fr auto;gap:.6rem;align-items:center;padding:.7rem 0;border-bottom:2px solid var(--tinta);text-decoration:none}
+li a:hover strong{text-decoration:underline}
+li .num{font:400 1.2rem 'Alfa Slab One',Georgia,serif;color:var(--fraco)}
+li strong{display:block;overflow-wrap:anywhere}li small{color:var(--fraco);font-size:.9rem}
+li em{font-style:normal;font-weight:700;color:var(--acorde)}
+[hidden]{display:none!important}
+.seq{list-style-position:outside;list-style-type:decimal;margin:0;padding-left:2.5rem}
+.seq li{padding:.45rem 0;border-bottom:1px solid var(--fraco)}.seq li::marker{color:var(--fraco)}
+.seq b{display:inline-block;min-width:4.2rem;color:var(--acorde)}.seq b.d{color:var(--duvida);text-decoration:underline dotted}
+.partilhar{margin-top:2rem;padding:.6rem 1.4rem;font:700 1rem 'Atkinson Hyperlegible',system-ui,sans-serif;color:inherit;background:none;border:3px solid var(--tinta);cursor:pointer}
+footer{border-top:6px solid var(--tinta);max-width:50rem;margin:0 auto;padding:1rem 1rem 3rem;color:var(--fraco)}
