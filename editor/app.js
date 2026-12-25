@@ -12,6 +12,8 @@ let bloqueado = false, ilegivel = false;
 const permitido = C.podeGravarEm(location.href, document.querySelector('meta[name="origem-dedicada"]')?.content);
 
 const avisar = mensagem => { $('#alerta').textContent = mensagem; $('#alerta').hidden = !mensagem; };
+/** Apaga só o aviso que começa assim: outro erro na tela fica até a pessoa agir. */
+const resolver = inicio => { if ($('#alerta').textContent.startsWith(inicio)) avisar(''); };
 const lerGravado = () => { try { return localStorage.getItem(CHAVE); } catch { bloqueado = true; return null; } };
 const temGravado = () => lerGravado() !== null;
 
@@ -25,9 +27,10 @@ function apagarGravado() {
 }
 
 function carregar() {
+  if (!permitido) return;  // em endereço dividido, nada é lido
   const bruto = lerGravado();
   if (bloqueado) { avisar('Este navegador bloqueou o armazenamento. Dá para editar, mas exporte antes de fechar.'); return; }
-  if (!permitido || bruto === null) return;  // em endereço dividido, nada é lido
+  if (bruto === null) return;
   try {
     const o = JSON.parse(bruto);
     const { musicas, consultas } = C.lerJSON(bruto);
@@ -46,7 +49,7 @@ function gravar() {
   const musicas = nivel === 'metadados' ? C.soCatalogo(banco.musicas) : banco.musicas;
   try {
     localStorage.setItem(CHAVE, JSON.stringify({ formato: 'cifras-local', versao: 1, nivel, ...banco, musicas }));
-    avisar('');
+    resolver('Não foi possível salvar');
     return true;
   } catch {
     avisar('Não foi possível salvar (armazenamento cheio ou bloqueado). Exporte uma cópia para não perder o trabalho.');
@@ -113,6 +116,7 @@ function mudar(funcao) {
   futuro.set(m.id, []);
   m.atualizado = new Date().toISOString();
   sujo = true;
+  resolver('Já existe');
   gravar();
   desenhar();
 }
@@ -470,6 +474,7 @@ $('#importar').addEventListener('change', async e => {
   const arquivo = e.target.files[0];
   e.target.value = '';
   if (!arquivo) return;
+  resolver('Não deu para importar');
   try {
     if (arquivo.size > 5_000_000) throw new Error('Arquivo maior que 5 MB.');
     const fonte = await arquivo.text();

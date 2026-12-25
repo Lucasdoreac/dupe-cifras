@@ -59,6 +59,7 @@ try {
   await clicar(silaba(2));
   conferir('dois acordes na mesma sílaba', await acordes() === 'C@2 G7@2', await acordes());
   conferir('palavra não é rasgada', Math.abs(await js(`const a=document.querySelector('${silaba(2)}').getBoundingClientRect(),b=document.querySelector('${silaba(4)}').getBoundingClientRect();return b.left-a.right`)) < 2);
+  conferir('nenhum acorde fica coberto', await js(`return [...document.querySelectorAll('#folha .acorde')].every(b=>{b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return [r.x+2,r.x+r.width/2,r.right-2].every(x=>document.elementFromPoint(x,r.y+r.height/2)===b)})`));
   conferir('sem transbordo', await js('return document.documentElement.scrollWidth<=document.documentElement.clientWidth'));
   await js(`document.querySelector('#folha .acorde').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))`);
   await pausa(150);

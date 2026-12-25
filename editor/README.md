@@ -53,7 +53,24 @@ publica nada. Falta validar com o `wrangler`. O endereço precisa servir só est
     node --test editor/core.test.mjs
     node editor/e2e.mjs       # Chrome com --remote-debugging-port=9222; contexto descartável
     node editor/safari.mjs    # macOS, "Permitir Automação Remota" ligado no Safari
+O teste de navegador roda cada caso num contexto próprio, com prazo, e espera o efeito real (página pronta,
+evento no alvo, arquivo baixado, importação concluída), sem pausas fixas. Opções: `CASO=390` roda só esse
+caso; `LENTO=20` atrasa a CPU do Chrome; `ESCONDIDA=1` esconde as abas do teste; `PRAZO` é o limite por caso
+em ms.
+
 Nenhum dos testes usa a internet. Os endereços `github.io` e o "exclusivo" são respondidos pelo próprio teste.
+
+## Avaliação de 25/12/2026 (segurança, privacidade e estabilidade)
+Medido no Mac (Chrome e Safari 27.3), só com frases inventadas:
+- 14/14 testes unitários; 90/90 verificações no Chrome em 390 e 1280 px (três rodadas normais, uma com abas
+  escondidas, duas com CPU 20x mais lenta e uma lenta e escondida); 8/8 no Safari nas duas larguras.
+- Em `*.github.io`: nenhuma leitura da chave antes nem durante o uso, e nada gravado.
+- Falha intermitente: com o Chrome dividido, a aba coberta fica `hidden` e o toque não é entregue (reproduzido).
+  O teste passou a emular foco.
+- Defeitos do app achados e corrigidos, cada um com teste que falhava antes: parte do acorde ficava coberta pela
+  coluna vizinha e não respondia ao toque; a gravação automática apagava o aviso de erro da importação.
+- Não explicado: "excluir" falhou uma vez sob lentidão, na versão antiga do teste, e não voltou. Hipótese: o
+  clique caiu fora do botão. O teste agora exige o evento no próprio alvo e diz qual foi.
 
 ## Limites
 - Os dados ficam num navegador só, sem criptografia. Limpar os dados do site apaga tudo: exporte.
