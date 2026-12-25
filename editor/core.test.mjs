@@ -124,3 +124,64 @@ test('catálogo não leva letra; a cópia completa o preenche sem duplicar', () 
   assert.equal(r.acervo[0].linhas.length, 1);
   assert.equal(C.juntar(r.acervo, [c]).repetidas, 1);
 });
+
+test('rascunho da análise: acordes editáveis com tempo, incerteza e sem nada conferido', () => {
+  const seg = (inicio, acorde, classe) => ({ inicio, fim: inicio + 2, acorde, confianca: 0.9, classe });
+  const { linhas, estimativas } = C.rascunho([seg(0, 'C', 'provavel'), seg(2, '', 'silencio'), seg(4, 'Am', 'incerto'), seg(6, 'F', 'provavel'), seg(8, 'G', 'provavel'), seg(10, 'C', 'provavel')]);
+  assert.equal(estimativas.length, 6);
+  assert.deepEqual([C.relogio(0), C.relogio(1.95), C.relogio(59.6), C.relogio(605)], ['0:00', '0:02', '1:00', '10:05']);
+  assert.deepEqual(linhas.map(l => l.acordes.map(c => [c.acorde, c.t, !!c.incerta, c.conferida])), [
+    [['C', 0, false, false], ['Am', 4, true, false], ['F', 6, false, false], ['G', 8, false, false]], [['C', 10, false, false]],
+  ]);
+  const m = C.novaMusica({ titulo: 'Rascunho', link: 'https://exemplo.invalid/v/1', notas: 'anotação inventada', linhas, estimativas });
+  const volta = C.lerJSON(C.escreverJSON([m])).musicas[0];
+  assert.deepEqual(volta, m);
+  assert.equal(C.buscar([volta], { termo: 'anotacao' }).length, 1);
+  assert.equal(C.buscar([volta], { termo: 'exemplo v 1' }).length, 1);
+  const catalogo = C.soCatalogo([m])[0];
+  assert.deepEqual([catalogo.linhas, catalogo.estimativas, catalogo.notas, catalogo.link], [[], [], '', m.link]);
+  assert.equal(C.lerChordPro(C.escreverChordPro(m)).linhas[0].acordes.map(c => c.pos).join(), '0,6,12,18');
+});
+
+test('estimativas estranhas num arquivo importado são saneadas', () => {
+  const m = C.validarMusica({ linhas: [], estimativas: [{ t: 'x', fim: -3, acorde: 7, confianca: 9, classe: 'certo' }] });
+  assert.deepEqual(m.estimativas, [{ t: 0, fim: 0, acorde: '', confianca: 1, classe: 'indefinido', usada: false }]);
+});
+
+test('mesma entrada por ID ou link de origem; o mesmo vídeo escrito de outro jeito conta', () => {
+  const links = ['https://www.youtube.com/watch?v=abc123&t=9', 'https://youtu.be/abc123', 'https://m.youtube.com/shorts/abc123'];
+  assert.deepEqual([...new Set(links.map(C.chaveDoLink))], ['youtube:abc123']);
+  assert.notEqual(C.chaveDoLink('https://exemplo.invalid/?v=1'), C.chaveDoLink('https://exemplo.invalid/?v=2'));
+  assert.equal(C.chaveDoLink('javascript:alert(1)'), '');
+  const salva = C.novaMusica({ titulo: 'Ensaio', link: links[0], linhas: [C.novaLinha('la', [])] });
+  const renomeada = { ...salva, titulo: 'Ensaio renomeado' };
+  const outroId = C.novaMusica({ titulo: 'Outro nome', link: links[1], linhas: [C.novaLinha('la', [])] });
+  for (const nova of [renomeada, outroId]) {
+    const r = C.juntar([salva], [nova]);
+    assert.deepEqual([r.acervo.length, r.conflitos.length, r.adicionadas], [1, 1, 0]);
+  }
+});
+
+test('abrir o catálogo salvo junta sem sobrescrever nem repetir ID ou link', () => {
+  const link = 'https://youtu.be/abc123';
+  const salva = C.novaMusica({ titulo: 'Ensaio', link, linhas: [C.novaLinha('salva', [])] });
+  const naTela = { ...salva, linhas: [C.novaLinha('mudada nesta aba', [])] };
+  const nova = C.novaMusica({ titulo: 'Só da aba', linhas: [C.novaLinha('x', [])] });
+  const r = C.unirAoSalvo([salva], [naTela, nova, salva]);
+  assert.equal(r.length, 3);
+  assert.equal(r[0], salva);
+  assert.equal(new Set(r.map(m => m.id)).size, 3);
+  assert.deepEqual(r.map(m => m.link), [link, '', '']);
+  assert.ok(r[1].notas.includes(link) && r[1].versao === '(desta aba)');
+  const soCatalogo = C.soCatalogo([salva])[0];
+  assert.deepEqual(C.unirAoSalvo([soCatalogo], [salva]), [salva]);
+});
+
+test('estado de revisão e endereço dividido', () => {
+  const acorde = conferida => ({ id: 'a', pos: 0, acorde: 'C', conferida });
+  assert.equal(C.estadoDeRevisao(C.novaMusica()), 'sem cifra');
+  assert.equal(C.estadoDeRevisao(C.novaMusica({ linhas: [C.novaLinha('la', [acorde(false)])] })), 'a conferir');
+  assert.equal(C.estadoDeRevisao(C.novaMusica({ linhas: [C.novaLinha('la', [acorde(true)])] })), 'conferida');
+  assert.equal(C.origemDividida('https://alguem.github.io/x/'), true);
+  assert.equal(C.origemDividida('http://127.0.0.1:8000/'), false);
+});

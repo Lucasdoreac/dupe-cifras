@@ -3,23 +3,41 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; media-src blob:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <!-- Preencher só quando a página tiver um endereço exclusivo (ver pacote.mjs). -->
 <meta name="origem-dedicada" content="">
-<title>Meu buscador de cifras</title>
+<title>Cifrador</title>
 <link rel="icon" href="data:,">
-<meta name="description" content="Editor e buscador de cifras que guarda tudo só neste navegador.">
+<meta name="description" content="Rascunho de cifra a partir do seu arquivo de áudio ou vídeo, com editor e lista pesquisável, só neste navegador.">
 <link rel="stylesheet" href="editor.css">
 <script type="module" src="app.js"></script>
 </head>
 <body>
 <header>
-  <h1>Meu buscador de cifras</h1>
-  <p>Você escreve; nada é baixado nem enviado. Só fica salvo se você mandar.</p>
+  <p><a id="voltar" href="../index.html">← Catálogo de cifras</a></p>
+  <h1>Cifrador</h1>
+  <p>Traga o seu áudio ou vídeo e receba um rascunho de acordes para corrigir. O arquivo não é enviado nem guardado.</p>
 </header>
 <p id="alerta" role="alert" hidden></p>
 <main>
+  <section id="cifrar" aria-labelledby="t-cifrar">
+    <h2 id="t-cifrar">Cifrar uma música</h2>
+    <form id="cifrador" novalidate>
+      <label>Título <input id="c-titulo" autocomplete="off"></label>
+      <label>Link de referência (opcional) <input id="c-link" type="url" inputmode="url" autocomplete="off" placeholder="https://" aria-describedby="c-ajuda"></label>
+      <label class="largo">Arquivo de áudio ou vídeo <input type="file" id="c-arquivo" accept="audio/*,video/*" aria-describedby="c-ajuda"></label>
+      <p id="c-ajuda" class="largo">O link só é guardado e aberto à parte: esta página não baixa áudio do YouTube nem de outro site. Escolha um arquivo que você tem o direito de usar, do aparelho ou de uma pasta da nuvem que apareça no seletor. Até 15 minutos.</p>
+      <div class="acoes">
+        <button type="submit" id="c-gerar">Gerar rascunho</button>
+        <button type="button" id="c-cancelar" hidden>Cancelar</button>
+      </div>
+    </form>
+    <progress id="c-progresso" max="1" aria-label="Andamento da análise" hidden></progress>
+    <p id="c-estado" role="status"></p>
+    <p><a id="c-ver" href="#t-editor" hidden>Ver o rascunho</a></p>
+  </section>
+
   <section id="acervo" aria-labelledby="t-acervo">
     <fieldset id="privacidade">
       <legend>Onde seus dados ficam</legend>
@@ -27,11 +45,12 @@
       <label class="opcao"><input type="radio" name="nivel" value="metadados"> Salvar neste navegador só o catálogo (título, artista, versão, link) e as consultas</label>
       <label class="opcao"><input type="radio" name="nivel" value="tudo"> Salvar neste navegador tudo, inclusive letra e acordes</label>
       <p id="privacidade-nota"></p>
+      <button type="button" id="abrir-catalogo" hidden>Abrir meu catálogo deste navegador</button>
       <button type="button" id="apagar-dados">Apagar meus dados</button>
     </fieldset>
     <h2 id="t-acervo">Buscar</h2>
     <form id="busca" role="search">
-      <label class="largo">Título, artista, trecho ou acorde <input type="search" id="termo" autocomplete="off"></label>
+      <label class="largo">Título, artista, trecho, acorde, link ou anotação <input type="search" id="termo" autocomplete="off"></label>
       <label>Artista <select id="filtro-artista"></select></label>
       <label>Conferência <select id="filtro-estado">
         <option value="">Todas</option><option value="pendente">Com sugestões</option><option value="conferida">Tudo conferido</option>
@@ -55,13 +74,24 @@
 
   <section id="editor" aria-labelledby="t-editor" hidden>
     <h2 id="t-editor">Cifra</h2>
+    <p><button type="button" id="guardar-catalogo">Guardar no meu catálogo</button></p>
+    <p id="no-catalogo" hidden><span></span> <a href="../index.html">Ver no catálogo</a></p>
     <form id="dados">
       <label>Título <input id="titulo" required autocomplete="off"></label>
       <label>Artista <input id="artista" autocomplete="off"></label>
       <label>Versão <input id="versao" autocomplete="off"></label>
-      <label>Link oficial <input id="link" type="url" inputmode="url" autocomplete="off" placeholder="https://"></label>
+      <label>Link de referência <input id="link" type="url" inputmode="url" autocomplete="off" placeholder="https://"></label>
+      <label class="largo">Anotações <textarea id="notas" rows="2" maxlength="5000"></textarea></label>
     </form>
-    <p><a id="abrir-link" target="_blank" rel="noopener noreferrer" hidden>Abrir link oficial</a></p>
+    <p><a id="abrir-link" target="_blank" rel="noopener noreferrer" hidden>Abrir referência</a></p>
+    <details id="rascunho" hidden>
+      <summary>Rascunho da análise (estimativa)</summary>
+      <p class="legenda">Feito por aproximação: pode errar, principalmente com bateria, voz e acordes com sétima. Confira de ouvido. "?" marca o que ficou incerto.</p>
+      <label class="largo">Sua letra (uma linha por verso) <textarea id="letra" rows="4" spellcheck="false"></textarea></label>
+      <button type="button" id="usar-letra">Usar esta letra</button>
+      <p class="legenda">Depois toque num acorde abaixo e na sílaba onde ele entra. O próximo já fica pronto.</p>
+      <ol id="estimativas"></ol>
+    </details>
     <details id="texto-caixa">
       <summary>Texto (uma linha por verso; aceita [C] no meio)</summary>
       <label class="largo">Texto da cifra <textarea id="texto" rows="8" spellcheck="false"></textarea></label>

@@ -85,7 +85,7 @@ export function transpor(acorde, semitons) {
 /* ---------- música ---------- */
 export const novaLinha = (texto = '', acordes = []) => ({ id: novoId(), texto, acordes });
 export const novaMusica = (dados = {}) => ({
-  id: novoId(), titulo: '', artista: '', versao: '', link: '', linhas: [], atualizado: new Date().toISOString(), ...dados,
+  id: novoId(), titulo: '', artista: '', versao: '', link: '', notas: '', linhas: [], estimativas: [], atualizado: new Date().toISOString(), ...dados,
 });
 
 export const ordenar = acordes => acordes.sort((a, b) => a.pos - b.pos);  // sort estável: mesma posição mantém a ordem
@@ -185,6 +185,12 @@ export function escreverChordPro(m) {
 
 /* ---------- JSON ---------- */
 const texto = (v, max = 2000) => (typeof v === 'string' ? v.slice(0, max) : '');
+const segundo = v => (Number.isFinite(Number(v)) ? Math.max(0, Math.min(Number(v), 86400)) : 0);
+const CLASSES = ['provavel', 'incerto', 'silencio', 'indefinido'];
+const validarEstimativa = e => ({
+  t: segundo(e?.t), fim: segundo(e?.fim), acorde: texto(e?.acorde, 30), confianca: Math.max(0, Math.min(Number(e?.confianca) || 0, 1)),
+  classe: CLASSES.includes(e?.classe) ? e.classe : 'indefinido', usada: e?.usada === true,
+});
 /** Valida e copia só os campos conhecidos; entrada estranha vira erro legível. */
 export function validarMusica(o) {
   if (!o || typeof o !== 'object' || !Array.isArray(o.linhas)) throw new Error('Arquivo sem a lista de linhas de uma música.');
@@ -192,12 +198,15 @@ export function validarMusica(o) {
   return novaMusica({
     id: texto(o.id, 80) || novoId(), titulo: texto(o.titulo), artista: texto(o.artista), versao: texto(o.versao), link: texto(o.link),
     atualizado: texto(o.atualizado, 40) || new Date().toISOString(),
+    notas: texto(o.notas, 5000),
+    estimativas: (Array.isArray(o.estimativas) ? o.estimativas : []).slice(0, 2000).map(validarEstimativa),
     linhas: o.linhas.map(l => {
       const t = texto(l?.texto);
       return {
         id: texto(l?.id, 80) || novoId(), texto: t,
         acordes: ordenar((Array.isArray(l?.acordes) ? l.acordes : []).slice(0, 200).filter(c => texto(c?.acorde, 30))
-          .map(c => ({ id: texto(c.id, 80) || novoId(), pos: limitar(Number(c.pos) | 0, t), acorde: texto(c.acorde, 30), conferida: c.conferida === true }))),
+          .map(c => ({ id: texto(c.id, 80) || novoId(), pos: limitar(Number(c.pos) | 0, t), acorde: texto(c.acorde, 30), conferida: c.conferida === true,
+            ...(c.t === undefined ? {} : { t: segundo(c.t) }), ...(c.incerta === true ? { incerta: true } : {}) }))),
       };
     }),
   });
@@ -219,28 +228,71 @@ export function lerJSON(fonte) {
 /* ---------- acervo, busca e histórico ---------- */
 export const normalizar = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('pt-BR').replace(/[^\p{L}\p{N}#+]+/gu, ' ').trim();
 export const chave = m => [m.artista, m.titulo, m.versao].map(normalizar).join('|');
-const conteudo = m => JSON.stringify([chave(m), m.link, m.linhas.map(l => [l.texto, l.acordes.map(c => [c.pos, c.acorde, c.conferida])])]);
+const conteudo = m => JSON.stringify([chave(m), m.link, m.notas, m.estimativas, m.linhas.map(l => [l.texto, l.acordes.map(c => [c.pos, c.acorde, c.conferida])])]);
 export const mesmoConteudo = (a, b) => conteudo(a) === conteudo(b);
+
+/** Identidade do link de origem: o mesmo vídeo do YouTube em formatos diferentes é o mesmo link. */
+export function chaveDoLink(link) {
+  const href = linkSeguro(link);
+  if (!href) return '';
+  const u = new URL(href), casa = u.hostname.replace(/^(www|m|music)\./, '');
+  const video = casa === 'youtu.be' ? u.pathname.split('/')[1]
+    : casa === 'youtube.com' ? (u.pathname === '/watch' ? u.searchParams.get('v') : /^\/(shorts|embed|live)\/([^/]+)/.exec(u.pathname)?.[2])
+    : '';
+  u.hash = '';
+  return video ? `youtube:${video}` : u.href;
+}
+
+/** A entrada que já representa esta: mesmo ID, mesmo link de origem ou mesmo artista + título + versão. */
+export function mesmaEntrada(acervo, m) {
+  const porLink = chaveDoLink(m.link);
+  return acervo.find(x => x.id === m.id) ?? (porLink ? acervo.find(x => chaveDoLink(x.link) === porLink) : undefined)
+    ?? acervo.find(x => chave(x) === chave(m));
+}
+
+/**
+ * Traz o catálogo salvo para junto do que está na tela sem perder nenhum dos dois: o que foi feito agora e
+ * difere do salvo entra como outra versão.
+ */
+export function unirAoSalvo(salvo, naTela) {
+  const saida = [...salvo];
+  for (const m of naTela) {
+    const igual = mesmaEntrada(saida, m);
+    if (!igual) saida.push(m);
+    else if (!igual.linhas.length && m.linhas.length) saida[saida.indexOf(igual)] = { ...m, id: igual.id };  // só catálogo: completa
+    else if (!mesmoConteudo(igual, m)) {
+      let versao = `${m.versao} (desta aba)`.trim();
+      for (let n = 2; saida.some(x => chave(x) === chave({ ...m, versao })); n++) versao = `${m.versao} (desta aba ${n})`.trim();
+      // Sem repetir ID nem link de origem: o link da segunda cópia passa para as anotações.
+      const repetido = chaveDoLink(m.link) && saida.some(x => chaveDoLink(x.link) === chaveDoLink(m.link));
+      saida.push({ ...m, id: saida.some(x => x.id === m.id) ? novoId() : m.id, versao,
+        ...(repetido ? { link: '', notas: [m.notas, `Mesmo link de outra cifra do catálogo: ${m.link}`].filter(Boolean).join('\n') } : {}) });
+    }
+  }
+  return saida;
+}
 
 /** Junta músicas importadas sem duplicar. Conflito (mesma identidade, conteúdo diferente) fica para a pessoa decidir. */
 export function juntar(acervo, novas) {
   const saida = [...acervo], conflitos = [];
   let adicionadas = 0, repetidas = 0, restauradas = 0;
   for (const m of novas) {
-    const k = saida.findIndex(x => chave(x) === chave(m));
-    const igual = saida[k];
+    const igual = mesmaEntrada(saida, m);
+    const k = saida.indexOf(igual);
     if (k >= 0 && !igual.linhas.length && m.linhas.length) {  // catálogo sem letra: a cópia completa o preenche
       saida[k] = { ...m, id: igual.id };
       restauradas++;
     } else if (k >= 0 && !m.linhas.length && igual.link === m.link) repetidas++;
     else if (!igual) {
-      saida.push(saida.some(x => x.id === m.id) ? { ...m, id: novoId() } : m);
+      saida.push(m);
       adicionadas++;
     } else if (mesmoConteudo(igual, m)) repetidas++;
     else conflitos.push({ atual: igual, nova: m });
   }
   return { acervo: saida, adicionadas, repetidas, restauradas, conflitos };
 }
+
+export const estadoDeRevisao = m => (!m.linhas.some(l => l.acordes.length) ? 'sem cifra' : pendentes(m) ? 'a conferir' : 'conferida');
 
 export const pendentes = m => m.linhas.reduce((n, l) => n + l.acordes.filter(c => !c.conferida).length, 0);
 
@@ -250,7 +302,7 @@ export function buscar(acervo, { termo = '', artista = '', estado = '' } = {}) {
     if (artista && normalizar(m.artista) !== artista) return false;
     if (estado === 'pendente' && !pendentes(m)) return false;
     if (estado === 'conferida' && (pendentes(m) || !m.linhas.some(l => l.acordes.length))) return false;
-    const alvo = normalizar([m.titulo, m.artista, m.versao, ...m.linhas.map(l => l.texto), ...m.linhas.flatMap(l => l.acordes.map(c => c.acorde))].join(' '));
+    const alvo = normalizar([m.titulo, m.artista, m.versao, m.link, m.notas, ...m.linhas.map(l => l.texto), ...m.linhas.flatMap(l => l.acordes.map(c => c.acorde))].join(' '));
     return palavras.every(p => alvo.includes(p));
   }).sort((a, b) => a.titulo.localeCompare(b.titulo, 'pt-BR'));
 }
@@ -275,5 +327,27 @@ export function podeGravarEm(endereco, origemDedicada = '') {
   return u.protocol === 'https:' && origemDedicada === u.origin;
 }
 
+/** Endereço dividido com outras páginas (GitHub Pages da conta): elas leem o que for salvo ali. */
+export function origemDividida(endereco) {
+  const u = new URL(endereco);
+  return u.protocol === 'https:' && (u.hostname === 'github.io' || u.hostname.endsWith('.github.io'));
+}
+
 /** Catálogo: identificação da música, sem a letra e sem os acordes. */
-export const soCatalogo = musicas => musicas.map(m => ({ ...m, linhas: [] }));
+export const soCatalogo = musicas => musicas.map(m => ({ ...m, linhas: [], notas: '', estimativas: [] }));
+
+/* ---------- rascunho a partir da análise ---------- */
+export const relogio = s => { const t = Math.round(s); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+
+/** Cifra só de acordes (4 por linha) e a lista com tempos, para depois pousar cada um na sílaba. Nada é conferido. */
+export function rascunho(segmentos) {
+  const estimativas = segmentos.map(s => validarEstimativa({ t: s.inicio, fim: s.fim, acorde: s.acorde, confianca: s.confianca, classe: s.classe }));
+  const comAcorde = estimativas.filter(e => e.acorde), linhas = [];
+  for (let i = 0; i < comAcorde.length; i += 4) {
+    const grupo = comAcorde.slice(i, i + 4);
+    linhas.push(novaLinha(' '.repeat(grupo.length * 6), grupo.map((e, k) => ({
+      id: novoId(), pos: k * 6, acorde: e.acorde, conferida: false, t: e.t, ...(e.classe === 'incerto' ? { incerta: true } : {}),
+    }))));
+  }
+  return { linhas, estimativas };
+}

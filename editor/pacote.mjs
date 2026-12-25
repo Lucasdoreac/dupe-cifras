@@ -18,17 +18,18 @@ if ((await readdir(destino)).length) { console.error('A pasta de destino precisa
 const raiz = fileURLToPath(new URL('.', import.meta.url));
 const publico = join(destino, 'public');
 await mkdir(publico);
-for (const nome of ['index.html', 'app.js', 'core.js', 'editor.css']) {
+for (const nome of ['index.html', 'app.js', 'core.js', 'armazem.js', 'cifrador.js', 'analise.js', 'analise.worker.js', 'editor.css']) {
   let texto = await readFile(join(raiz, nome), 'utf8');
   if (nome === 'index.html') {
     const marcado = texto.replace('name="origem-dedicada" content=""', `name="origem-dedicada" content="${origem}"`);
     if (marcado === texto) throw new Error('index.html sem a marca de origem dedicada');
-    texto = marcado;
+    // O pacote tem só o cifrador: sem o catálogo do site, os links para ele saem.
+    texto = marcado.replace(/ *<p><a id="voltar"[^\n]*\n/, '').replace(/ <a href="\.\.\/index\.html">Ver no catálogo<\/a>/, '');
   }
   await writeFile(join(publico, nome), texto);
 }
 await writeFile(join(publico, '_headers'), `/*
-  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; media-src blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   Referrer-Policy: no-referrer
   X-Content-Type-Options: nosniff
 `);

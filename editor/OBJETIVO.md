@@ -1,5 +1,7 @@
 # Objetivo
-A pessoa escreve a própria cifra, ancora cada acorde na sílaba certa, e reencontra tudo depois pela busca.
+Cifrador: a pessoa chega com o link de referência e o próprio arquivo de áudio ou vídeo, recebe um rascunho de
+acordes editável, corrige, e a cifra fica no catálogo dela, pesquisável e reeditável. Definido pelo Hako em
+25/12/2026 (16h17, 16h18 e 16h27). O áudio nunca é guardado nem baixado de terceiros.
 
 ## Referência
 O próprio site Cifras de DUPÊ (`../estilo.css`), aprovado pelo Hako: folheto de cordel, capa amarela,
@@ -7,5 +9,6 @@ Alfa Slab nos títulos, acorde em cor forte. Copiar: paleta, bordas de 3 px, hie
 das músicas nem fontes carregadas de terceiros (aqui a fonte é a do sistema quando a do site não existe).
 
 ## Estado da verificação (25/12/2026)
-Detector: 0 problemas. Telas lidas no Chrome em 390 px (escuro) e 1280 px (claro). Júri às cegas: não rodado (pede
-um agente extra, que não foi pedido). Escolha do Hako: pendente.
+Detector: 0 problemas no cifrador e no catálogo (um aviso de linha órfã no rodapé público, anterior a esta
+mudança). Telas lidas no Chrome em 390 e 1280 px. Júri às cegas: não rodado (pede um agente extra, que não foi
+pedido). Escolha do Hako: pendente.

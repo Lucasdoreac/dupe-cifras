@@ -10,15 +10,17 @@ import { fileURLToPath } from 'node:url';
 
 const RAIZ = fileURLToPath(new URL('.', import.meta.url));
 const servidor = http.createServer(async (req, res) => {
-  const nome = req.url.split(/[?#]/)[0].slice(1) || 'index.html';
+  const caminho = req.url.split(/[?#]/)[0].slice(1);
   try {
-    if (nome.includes('/') || nome.includes('..')) throw 0;
-    const tipo = { '.js': 'text/javascript', '.css': 'text/css' }[extname(nome)] ?? 'text/html';
-    res.writeHead(200, { 'content-type': `${tipo}; charset=utf-8` }).end(await readFile(join(RAIZ, nome)));
+    // O catálogo do site na raiz e o editor em /editor/, como no GitHub Pages.
+    const editor = /^editor\/([\w.-]*)$/.exec(caminho);
+    const arquivo = editor ? join(RAIZ, editor[1] || 'index.html') : ['', 'index.html', 'estilo.css'].includes(caminho) ? join(RAIZ, '..', caminho || 'index.html') : null;
+    const tipo = { '.js': 'text/javascript', '.css': 'text/css' }[extname(arquivo)] ?? 'text/html';
+    res.writeHead(200, { 'content-type': `${tipo}; charset=utf-8` }).end(await readFile(arquivo));
   } catch { res.writeHead(404).end(); }
 });
 await new Promise(r => servidor.listen(0, '127.0.0.1', r));
-const URL_APP = `http://127.0.0.1:${servidor.address().port}/`;
+const URL_SITE = `http://127.0.0.1:${servidor.address().port}/`, URL_APP = `${URL_SITE}editor/`;
 
 const PORTA = 4447;
 const motor = spawn('safaridriver', ['-p', String(PORTA)], { stdio: 'ignore' });
@@ -68,6 +70,28 @@ try {
   await wd('POST', `${sessao}/refresh`, {});
   await pausa(1500);
   conferir('escolhendo salvar, recarregar mantém', await js(`return document.querySelector('[name=nivel]:checked').value==='tudo' && document.querySelectorAll('#folha .acorde').length===2`));
+  // Cifrador com decodificação real do Safari. O arquivo é posto no campo por script (mídia sintética de fixtures/).
+  for (const [nome, tipo] of [['acordes.mp3', 'audio/mpeg'], ['acordes.mp4', 'video/mp4'], ['sem-som.mp4', 'video/mp4']]) {
+    const b64 = (await readFile(join(RAIZ, 'fixtures', nome))).toString('base64');
+    await js(`const d=new DataTransfer();d.items.add(new File([Uint8Array.from(atob('${b64}'),c=>c.charCodeAt(0))],'${nome}',{type:'${tipo}'}));
+      document.querySelector('#c-estado').textContent='';document.querySelector('#c-arquivo').files=d.files;document.querySelector('#cifrador').requestSubmit()`);
+    let dito = '';
+    for (let i = 0; i < 100 && !(dito && !dito.endsWith('…')); i++) { await pausa(200); dito = await js(`return document.querySelector('#c-estado').textContent`); }
+    if (nome === 'sem-som.mp4') conferir('vídeo sem som: erro legível', /não conseguiu ler o áudio/.test(dito), dito);
+    else conferir(`${nome}: mesmos quatro acordes`, await js(`return [...document.querySelectorAll('#folha .acorde')].map(b=>b.textContent).join(' ')`) === 'C G Am F', [dito, await acordes()]);
+  }
+  // Catálogo: a cifra guardada entra na lista do site e reabre por ela.
+  await clicar('#nova');
+  await digitar('#titulo', 'Ensaio do Catálogo');
+  await wd('POST', `${sessao}/url`, { url: URL_SITE });
+  await pausa(2000);
+  conferir('a cifra aparece na lista do catálogo', await js(`const li=document.querySelector('li[data-pessoal]');return !!li && document.querySelectorAll('main ol li:not([data-pessoal])').length===150`));
+  await js(`const q=document.querySelector('main input[type=search]');q.value='ensaio no safari';q.dispatchEvent(new Event('input'))`);
+  conferir('a busca do site acha a minha cifra', await js(`return [...document.querySelectorAll('main ol li')].filter(l=>!l.hidden).every(l=>l.dataset.pessoal) && !!document.querySelector('li[data-pessoal]:not([hidden])')`));
+  await js(`document.querySelector('li[data-pessoal]:not([hidden]) a').click()`);
+  await pausa(2000);
+  conferir('a entrada reabre a edição', await js(`return location.pathname.endsWith('/editor/index.html') && document.querySelector('#titulo').value==='Ensaio no Safari' && document.querySelectorAll('#folha .acorde').length===2`));
+  conferir('nenhum áudio guardado', await js(`return JSON.stringify(localStorage).length<20000 && !/data:|base64|RIFF/.test(JSON.stringify(localStorage))`));
   await js(`setTimeout(()=>document.querySelector('#apagar-dados').click(),50)`);
   await pausa(600);
   await wd('POST', `${sessao}/alert/accept`, {});

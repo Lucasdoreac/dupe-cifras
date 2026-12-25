@@ -1,15 +1,15 @@
 // Interface do editor. Todo texto da pessoa entra por textContent/value: nunca como HTML.
 import * as C from './core.js';
+import { cifrar } from './cifrador.js';
+import { CHAVE, dividido, permitido, consentido, consentir, desfazerConsentimento, avisoDividido } from './armazem.js';
 
 const $ = s => document.querySelector(s);
-const CHAVE = 'cifras-local:v1';
 
 /* ---------- armazenamento: por escolha da pessoa ---------- */
 let banco = { musicas: [], consultas: [], aberta: '', termo: '' };
 let nivel = 'memoria';          // 'memoria' | 'metadados' | 'tudo'
 let sujo = false;               // há trabalho que sumiria ao fechar
 let bloqueado = false, ilegivel = false;
-const permitido = C.podeGravarEm(location.href, document.querySelector('meta[name="origem-dedicada"]')?.content);
 
 const avisar = mensagem => { $('#alerta').textContent = mensagem; $('#alerta').hidden = !mensagem; };
 /** Apaga só o aviso que começa assim: outro erro na tela fica até a pessoa agir. */
@@ -27,7 +27,7 @@ function apagarGravado() {
 }
 
 function carregar() {
-  if (!permitido) return;  // em endereço dividido, nada é lido
+  if (!consentido()) return;  // em endereço dividido, nada é lido sem a pessoa pedir
   const bruto = lerGravado();
   if (bloqueado) { avisar('Este navegador bloqueou o armazenamento. Dá para editar, mas exporte antes de fechar.'); return; }
   if (bruto === null) return;
@@ -62,12 +62,34 @@ function mostrarPrivacidade() {
     r.checked = r.value === nivel;
     r.disabled = r.value !== 'memoria' && (!permitido || bloqueado);
   }
+  $('#abrir-catalogo').hidden = consentido() || !dividido || bloqueado;
   $('#privacidade-nota').textContent = bloqueado ? 'O navegador não deixa esta página salvar.'
-    : !permitido ? `Salvar está desligado: ${location.host} pode ser dividido com outras páginas, que leriam seus dados. Exporte uma cópia para guardar.`
+    : !permitido ? 'Salvar está desligado neste endereço. Exporte uma cópia para guardar.'
+    : !consentido() ? `${avisoDividido} Nada foi lido nem gravado. Abra o seu catálogo ou escolha salvar se aceitar isso.`
+    : dividido ? `${avisoDividido} O salvo fica sem criptografia, só neste navegador.`
     : `O que for salvo fica sem criptografia neste navegador. Quem usa este perfil, extensões e qualquer página aberta em ${location.origin} conseguem ler.`;
 }
 
+/** Primeiro acesso ao salvo num endereço dividido: só depois de um pedido explícito, e sem sobrescrever. */
+function abrirCatalogo() {
+  consentir();
+  const naTela = banco;
+  carregar();
+  if (banco !== naTela) {
+    banco.musicas = C.unirAoSalvo(banco.musicas, naTela.musicas);
+    for (const c of naTela.consultas.slice().reverse()) banco.consultas = C.registrarConsulta(banco.consultas, c.termo, c.quando);
+    banco.aberta = naTela.aberta || banco.aberta;
+    if (naTela.musicas.length) gravar();
+  }
+  desenhar();
+  mostrarPrivacidade();
+}
+
 function escolherNivel(novo) {
+  if (novo !== 'memoria' && !consentido()) {
+    if (!confirm(`${avisoDividido} Guardar o seu catálogo aqui mesmo assim?`)) { mostrarPrivacidade(); return; }
+    abrirCatalogo();
+  }
   const antes = nivel;
   const perguntas = [
     ilegivel && novo !== 'memoria' && 'Há dados salvos ilegíveis. Substituir pelos da tela?',
@@ -86,14 +108,19 @@ function escolherNivel(novo) {
 function apagarTudo() {
   if (!confirm('Apagar as cifras e consultas desta página, na tela e no navegador? Exporte antes se quiser guardar.')) return;
   if (!apagarGravado()) return;
+  desfazerConsentimento();
   banco = { musicas: [], consultas: [], aberta: '', termo: '' };
   nivel = 'memoria';
   sujo = false;
   passado.clear();
   futuro.clear();
   selecionado = '';
-  for (const f of document.querySelectorAll('#busca, #dados')) f.reset();
-  $('#texto').value = $('#acorde').value = '';
+  cancelar?.();
+  proxima = -1;
+  for (const f of document.querySelectorAll('#busca, #dados, #cifrador')) f.reset();
+  $('#texto').value = $('#acorde').value = $('#letra').value = '';
+  $('#c-estado').textContent = '';
+  $('#c-ver').hidden = true;
   avisar('');
   desenhar();
   mostrarPrivacidade();
@@ -196,13 +223,14 @@ function verso(linha, numero) {
     const trecho = g.slice(de, ate).join('');
     const cordas = el('span', { className: 'cordas' });
     for (const c of linha.acordes.filter(x => x.pos === de)) {
-      const b = el('button', { type: 'button', className: c.conferida ? 'acorde' : 'acorde sugerida', textContent: c.acorde });
+      const b = el('button', { type: 'button', className: c.conferida ? 'acorde' : 'acorde sugerida', textContent: c.incerta && !c.conferida ? `${c.acorde}?` : c.acorde });
       b.dataset.acorde = c.id;
       b.setAttribute('aria-pressed', String(c.id === selecionado));
-      b.setAttribute('aria-label', `${c.acorde}, verso ${numero}, ${c.conferida ? 'conferida' : 'sugestão'}`);
+      b.setAttribute('aria-label', `${c.acorde}, verso ${numero}, ${c.conferida ? 'conferida' : c.incerta ? 'incerta' : 'sugestão'}`);
       cordas.append(b);
     }
     const s = el('button', { type: 'button', className: 'silaba', textContent: trecho || ' ' });
+    if (!trecho.trim()) s.setAttribute('aria-label', 'Espaço para acorde');
     s.dataset.linha = linha.id;
     s.dataset.pos = de;
     palavra.append(el('span', { className: 'unidade' }, cordas, s));
@@ -235,7 +263,7 @@ function desenhar() {
   $('#editor').hidden = !m;
   desenharLista();
   if (!m) return;
-  for (const campo of ['titulo', 'artista', 'versao', 'link'])
+  for (const campo of ['titulo', 'artista', 'versao', 'link', 'notas'])
     if (document.activeElement !== $(`#${campo}`)) $(`#${campo}`).value = m[campo];
   const oficial = C.linkSeguro(m.link);
   $('#abrir-link').hidden = !oficial;
@@ -246,14 +274,45 @@ function desenhar() {
   const a = achar(m, selecionado);
   if (!a) selecionado = '';
   $('#selecao').hidden = !a;
+  desenharRascunho(m);
   if (a) {
-    $('#selecao-nome').textContent = `${a.c.acorde}, verso ${a.i + 1}: ${a.c.conferida ? 'conferida' : 'sugestão'}`;
+    $('#selecao-nome').textContent = `${a.c.acorde}, verso ${a.i + 1}${a.c.t === undefined ? '' : `, ${C.relogio(a.c.t)}`}: ${a.c.conferida ? 'conferida' : a.c.incerta ? 'incerta' : 'sugestão'}`;
     $('#conferir').textContent = a.c.conferida ? 'Voltar a sugestão' : 'Conferida';
   }
+  const salva = nivel === 'tudo';
+  $('#guardar-catalogo').hidden = salva;
+  $('#no-catalogo').hidden = !salva;
+  $('#no-catalogo').firstElementChild.textContent = `No seu catálogo, só neste navegador: ${C.estadoDeRevisao(m)}.`;
   $('#desfazer').disabled = !passado.get(m.id)?.length;
   $('#refazer').disabled = !futuro.get(m.id)?.length;
+  const vez = m.estimativas[proxima];
   $('#dica').textContent = !m.linhas.length ? 'Abra "Texto" e escreva ou cole o que é seu.'
-    : a ? 'Toque numa sílaba para levar o acorde até ela.' : 'Digite um acorde e toque numa sílaba. Toque num acorde para mover.';
+    : a ? 'Toque numa sílaba para levar o acorde até ela.'
+    : vez ? `Próximo do rascunho: ${vez.acorde} (${C.relogio(vez.t)}). Toque na sílaba; para corrigir o nome, digite antes.`
+    : 'Digite um acorde e toque numa sílaba. Toque num acorde para mover.';
+}
+
+/* ---------- rascunho da análise ---------- */
+let proxima = -1;  // estimativa que entra no próximo toque numa sílaba
+
+function desenharRascunho(m) {
+  $('#rascunho').hidden = !m.estimativas.length;
+  $('#estimativas').replaceChildren(...m.estimativas.map((e, i) => {
+    if (!e.acorde) return el('li', {}, el('span', { className: 'vazio', textContent: `${C.relogio(e.t)} ${e.classe === 'silencio' ? 'silêncio' : 'não reconhecido'}` }));
+    const b = el('button', { type: 'button' }, `${e.acorde}${e.classe === 'incerto' ? '?' : ''}`,
+      el('small', { textContent: `${C.relogio(e.t)} · ${e.usada ? 'posto' : e.classe === 'incerto' ? 'incerto' : 'provável'}` }));
+    b.dataset.estimativa = i;
+    if (e.usada) b.dataset.usada = '';
+    if (i === proxima) b.setAttribute('aria-current', 'true');
+    return el('li', {}, b);
+  }));
+}
+
+function escolherEstimativa(i) {
+  proxima = i;
+  selecionado = '';
+  $('#acorde').value = atual()?.estimativas[i]?.acorde ?? '';
+  desenhar();
 }
 
 function desenharLista() {
@@ -284,6 +343,7 @@ function desenharLista() {
 
 /* ---------- eventos ---------- */
 function abrir(id) {
+  if (id !== banco.aberta) { proxima = -1; $('#acorde').value = $('#letra').value = ''; }
   banco.aberta = id;
   selecionado = '';
   gravar();
@@ -328,9 +388,17 @@ $('#dados').addEventListener('submit', e => e.preventDefault());
 $('#dados').addEventListener('change', e => {
   const campo = e.target.id, valor = e.target.value.trim();
   mudar(m => {
-    const igual = banco.musicas.find(x => x !== m && C.chave(x) === C.chave({ ...m, [campo]: valor }) && (x.titulo || x.artista));
-    if (igual && campo !== 'link') {
+    const igual = ['titulo', 'artista', 'versao'].includes(campo)
+      && banco.musicas.find(x => x !== m && C.chave(x) === C.chave({ ...m, [campo]: valor }) && (x.titulo || x.artista));
+    if (igual) {
       avisar(`Já existe "${igual.titulo}" com o mesmo artista e versão. Mude a versão para guardar as duas.`);
+      return false;
+    }
+    const porLink = campo === 'link' && C.chaveDoLink(valor);
+    const repetida = porLink && banco.musicas.find(x => x !== m && C.chaveDoLink(x.link) === porLink);
+    if (repetida) {
+      avisar(`Já existe no catálogo uma cifra com este link: "${repetida.titulo || 'Sem título'}".`);
+      $('#link').value = m.link;
       return false;
     }
     m[campo] = valor;
@@ -375,11 +443,18 @@ $('#folha').addEventListener('click', e => {
   const acorde = $('#acorde').value.trim();
   if (!acorde) { $('#dica').textContent = 'Primeiro digite o acorde no campo "Acorde".'; $('#acorde').focus(); return; }
   if (!C.ehAcorde(acorde)) { $('#dica').textContent = `"${acorde}" não parece um acorde.`; return; }
+  const vez = atual().estimativas[proxima] ? proxima : -1;
+  // Acorde que já veio do rascunho e está no mesmo tempo sai de onde estava: é o mesmo, mudando de lugar.
+  const seguinte = vez < 0 ? -1 : atual().estimativas.findIndex((e, i) => i > vez && e.acorde && !e.usada);
+  proxima = seguinte;
   mudar(m => {
-    const l = m.linhas.find(x => x.id === linha);
-    l.acordes.push({ id: C.novoId(), pos: Number(pos), acorde, conferida: false });
+    const l = m.linhas.find(x => x.id === linha), e = m.estimativas[vez];
+    if (e) { for (const outra of m.linhas) outra.acordes = outra.acordes.filter(c => c.t !== e.t || c.conferida); e.usada = true; }  // o conferido não sai
+    l.acordes.push({ id: C.novoId(), pos: Number(pos), acorde, conferida: false,
+      ...(e ? { t: e.t, ...(e.classe === 'incerto' && acorde === e.acorde ? { incerta: true } : {}) } : {}) });
     C.ordenar(l.acordes);
   });
+  if (vez >= 0) $('#acorde').value = atual().estimativas[seguinte]?.acorde ?? '';
   $(`[data-linha="${CSS.escape(linha)}"][data-pos="${pos}"]`)?.focus();
 });
 
@@ -433,11 +508,33 @@ $('#apagar-acorde').addEventListener('click', apagarSelecionado);
 $('#renomear').addEventListener('click', () => {
   const novo = $('#acorde').value.trim();
   if (!C.ehAcorde(novo)) { $('#dica').textContent = 'Digite o novo acorde no campo "Acorde".'; return; }
-  mudar(m => { const a = achar(m, selecionado); if (!a) return false; a.c.acorde = novo; a.c.conferida = false; });
+  mudar(m => { const a = achar(m, selecionado); if (!a) return false; a.c.acorde = novo; a.c.conferida = false; delete a.c.incerta; });
+});
+$('#estimativas').addEventListener('click', e => {
+  const i = e.target.closest('[data-estimativa]')?.dataset.estimativa;
+  if (i !== undefined) escolherEstimativa(Number(i));
+});
+$('#usar-letra').addEventListener('click', () => {
+  const letra = $('#letra').value.replace(/\s+$/, '');
+  if (!letra) { $('#dica').textContent = 'Escreva ou cole a letra antes.'; $('#letra').focus(); return; }
+  if (atual().linhas.some(l => l.texto.trim()) && !confirm('Trocar o texto atual por esta letra? Os acordes voltam para o rascunho.')) return;
+  mudar(m => {
+    m.linhas = letra.replace(/\r\n?/g, '\n').split('\n').map(t => C.novaLinha(t));
+    for (const est of m.estimativas) est.usada = false;
+  });
+  const primeira = atual().estimativas.findIndex(x => x.acorde);
+  if (primeira >= 0) escolherEstimativa(primeira);
 });
 $('#conferir-tudo').addEventListener('click', () => mudar(m => m.linhas.forEach(l => l.acordes.forEach(c => { c.conferida = true; }))));
 for (const [id, n] of [['#descer', -1], ['#subir', 1]])
-  $(id).addEventListener('click', () => mudar(m => m.linhas.forEach(l => l.acordes.forEach(c => { c.acorde = C.transpor(c.acorde, n); }))));
+  $(id).addEventListener('click', () => {
+    mudar(m => {
+      for (const l of m.linhas) for (const c of l.acordes) c.acorde = C.transpor(c.acorde, n);
+      for (const e of m.estimativas) e.acorde &&= C.transpor(e.acorde, n);
+    });
+    const vez = atual()?.estimativas[proxima];
+    if (vez) $('#acorde').value = vez.acorde;
+  });
 $('#desfazer').addEventListener('click', () => voltar(passado, futuro));
 $('#refazer').addEventListener('click', () => voltar(futuro, passado));
 addEventListener('keydown', e => {
@@ -447,6 +544,12 @@ addEventListener('keydown', e => {
   if (k === 'y') { e.preventDefault(); voltar(futuro, passado); }
 });
 
+$('#guardar-catalogo').addEventListener('click', () => {
+  if (!permitido || bloqueado) { $('#dica').textContent = 'Aqui não dá para guardar: use Exportar JSON.'; return; }
+  escolherNivel('tudo');
+  desenhar();
+});
+$('#abrir-catalogo').addEventListener('click', abrirCatalogo);
 $('#excluir').addEventListener('click', () => {
   const m = atual();
   if (!confirm(`Excluir "${m.titulo || 'Sem título'}" deste navegador?`)) return;
@@ -455,6 +558,83 @@ $('#excluir').addEventListener('click', () => {
   futuro.delete(m.id);
   abrir('');
 });
+
+/* ---------- cifrar a partir do arquivo da pessoa ---------- */
+let cancelar = null;  // função que interrompe a análise em andamento
+
+function andamento(texto, valor) {
+  const barra = $('#c-progresso');
+  barra.hidden = false;
+  if (valor === null) barra.removeAttribute('value'); else barra.value = valor;
+  // O leitor de tela ouve cada etapa uma vez; a barra mostra o avanço.
+  if ($('#c-estado').textContent !== `${texto}…`) $('#c-estado').textContent = `${texto}…`;
+}
+
+$('#cifrador').addEventListener('submit', async evento => {
+  evento.preventDefault();
+  if (cancelar) return;
+  const dizer = mensagem => { $('#c-estado').textContent = mensagem; };
+  const linkDigitado = $('#c-link').value.trim(), link = C.linkSeguro(linkDigitado);
+  if (linkDigitado && !link) { dizer('O link precisa começar com http:// ou https://.'); $('#c-link').focus(); return; }
+  const arquivo = $('#c-arquivo').files[0];
+  if (!arquivo) {
+    dizer(link ? 'A página não baixa o áudio do link. Escolha em "Arquivo" o áudio ou vídeo desta música que você já tem e pode usar.' : 'Escolha um arquivo de áudio ou vídeo.');
+    $('#c-arquivo').focus();
+    return;
+  }
+  const controle = new AbortController();
+  cancelar = () => controle.abort();
+  $('#c-gerar').disabled = true;
+  $('#c-ver').hidden = true;
+  $('#c-cancelar').hidden = false;
+  try {
+    const { segmentos } = await cifrar(arquivo, { sinal: controle.signal, progresso: andamento });
+    const { linhas, estimativas } = C.rascunho(segmentos);
+    if (!linhas.length) {
+      dizer(segmentos.every(s => s.classe === 'silencio') ? 'O arquivo só tem silêncio. Nenhum rascunho foi criado.' : 'Não reconheci nenhum acorde neste arquivo. Nenhum rascunho foi criado.');
+      return;
+    }
+    const existente = link && banco.musicas.find(x => C.chaveDoLink(x.link) === C.chaveDoLink(link));
+    if (existente) {
+      // Mesmo link é a mesma entrada. Os versos e acordes que a pessoa já pôs ficam.
+      abrir(existente.id);
+      const trocar = confirm(`"${existente.titulo || 'Sem título'}" já está no catálogo com este link. Trocar o rascunho da análise dela? A cifra já montada fica.`);
+      if (trocar) mudar(x => { x.estimativas = estimativas; if (!x.linhas.some(l => l.acordes.length || l.texto.trim())) x.linhas = linhas; });
+      $('#rascunho').open = true;
+      $('#cifrador').reset();
+      $('#c-ver').hidden = false;
+      dizer(trocar ? 'Este link já estava no catálogo: troquei só o rascunho da análise.' : 'Este link já está no catálogo: abri a cifra, sem mudar nada.');
+      return;
+    }
+    const titulo = $('#c-titulo').value.trim() || arquivo.name.replace(/\.[^.]+$/, '');
+    let versao = '';
+    const igual = v => banco.musicas.some(x => C.chave(x) === C.chave({ artista: '', titulo, versao: v }));
+    for (let n = 2; igual(versao); n++) versao = `rascunho ${n}`;
+    const m = C.novaMusica({ titulo, versao, link, linhas, estimativas });
+    banco.musicas.push(m);
+    sujo = true;
+    abrir(m.id);
+    $('#rascunho').open = true;
+    $('#cifrador').reset();
+    const incertos = estimativas.filter(e => e.classe === 'incerto').length;
+    dizer(`Rascunho pronto: ${estimativas.filter(e => e.acorde).length} acordes estimados${incertos ? `, ${incertos} incertos` : ''}. Confira de ouvido.`
+      + (nivel === 'tudo' ? ' Ele já está no seu catálogo.' : permitido ? ' Para ele ficar no seu catálogo, use "Guardar no meu catálogo".' : ' Neste endereço não dá para salvar: exporte o JSON para guardar.'));
+    $('#c-ver').hidden = false;
+  } catch (erro) {
+    dizer(erro.name === 'AbortError' ? 'Cancelado. Nada foi criado.'
+      : erro.name === 'TimeoutError' ? 'A análise passou do tempo limite e foi interrompida. Envie um trecho menor.'
+      : erro.message);
+  } finally {
+    // Solta o arquivo escolhido em qualquer saída; o original no aparelho não é tocado.
+    $('#c-arquivo').value = '';
+    cancelar = null;
+    $('#c-gerar').disabled = false;
+    $('#c-cancelar').hidden = true;
+    $('#c-progresso').hidden = true;
+  }
+});
+$('#c-cancelar').addEventListener('click', () => cancelar?.());
+addEventListener('pagehide', () => cancelar?.());
 
 /* ---------- arquivos ---------- */
 function baixar(nome, conteudo, tipo) {
@@ -515,7 +695,19 @@ addEventListener('storage', e => {
   mostrarPrivacidade();
 });
 
+/** O catálogo do site aponta para uma entrada pelo ID. Só abre o que já foi carregado com permissão. */
+function abrirPeloEndereco() {
+  const id = /^#m=(.+)$/.exec(location.hash)?.[1];
+  const achada = id && banco.musicas.find(m => m.id === decodeURIComponent(id));
+  if (!achada) return;
+  banco.aberta = achada.id;
+  desenhar();
+  $('#editor').scrollIntoView();
+}
+
 carregar();
 $('#termo').value = banco.termo;
 desenhar();
 mostrarPrivacidade();
+abrirPeloEndereco();
+addEventListener('hashchange', abrirPeloEndereco);
