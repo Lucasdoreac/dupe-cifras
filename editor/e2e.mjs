@@ -104,8 +104,11 @@ const exigir = async (expr, oque) => { if (!await esperar(expr)) throw new Error
 /** Só segue depois que o evento real chegou à página (o toque vira clique depois do envio). */
 const aguardando = async (evento, gesto, sel) => {
   await ev(`window.__chegou=false;${sel ? `document.querySelector(${JSON.stringify(sel)})` : 'window'}.addEventListener('${evento}',()=>{window.__chegou=true},{capture:true,once:true})`);
+  // Rastro para diagnóstico: o que de fato chegou à página, em quem e quando.
+  await ev(`(()=>{window.__rastro=[];const t0=performance.now();window.__anotar??=['touchstart','touchend','touchcancel','pointerdown','pointerup','pointercancel','click','contextmenu','scroll']
+    .map(n=>addEventListener(n,e=>window.__rastro.length<30&&window.__rastro.push(n+':'+(e.target.id||e.target.nodeName||'')+'@'+Math.round(performance.now()-window.__t0)),{capture:true,passive:true}));window.__t0=t0})()`);
   await gesto();
-  if (!await esperar('window.__chegou===true')) throw new Error(`não aconteceu: ${evento} ${sel ?? ''}`);
+  if (!await esperar('window.__chegou===true')) throw new Error(`não aconteceu: ${evento} ${sel ?? ''}; chegou: ${await ev('window.__rastro.join(" ")')}`);
 };
 const PRONTA = `document.readyState==='complete' && !window.__velha && !!document.querySelector('#privacidade-nota')?.textContent`;
 const centro = async sel => {
