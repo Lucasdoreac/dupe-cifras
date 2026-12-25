@@ -45,7 +45,15 @@
       <label class="opcao"><input type="radio" name="nivel" value="metadados"> Salvar neste navegador só o catálogo (título, artista, versão, link) e as consultas</label>
       <label class="opcao"><input type="radio" name="nivel" value="tudo"> Salvar neste navegador tudo, inclusive letra e acordes</label>
       <p id="privacidade-nota"></p>
-      <button type="button" id="abrir-catalogo" hidden>Abrir meu catálogo deste navegador</button>
+      <div id="cofre" hidden>
+        <form id="cofre-form">
+          <label class="largo">Senha do seu catálogo (10 ou mais caracteres) <input type="password" id="senha" autocomplete="current-password"></label>
+          <label class="largo" id="senha2-caixa" hidden>Repita a senha <input type="password" id="senha2" autocomplete="new-password"></label>
+          <button type="submit" id="destravar">Abrir ou criar catálogo protegido</button>
+        </form>
+        <button type="button" id="trancar" hidden>Trancar</button>
+        <p id="cofre-estado" role="status"></p>
+      </div>
       <button type="button" id="apagar-dados">Apagar meus dados</button>
     </fieldset>
     <h2 id="t-acervo">Buscar</h2>

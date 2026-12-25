@@ -57,25 +57,34 @@ pesquisados dentro do cifrador. A repetição é detectada só entre as suas cif
 link do vídeo.
 
 ## Onde os dados ficam
-| Escolha na tela | Grava no navegador |
+É **um navegador, um aparelho**: não há sincronização. Para levar a outro, **Exportar cópia completa** e
+**Importar ou restaurar** lá. Sincronizar exigiria um backend com autenticação, que não foi criado.
+
+### Endereço só deste site (localhost ou endereço próprio)
+| Escolha na tela | Grava no navegador (chave `cifras-local:v1`, sem criptografia) |
 |---|---|
 | Só nesta aba (padrão) | nada |
 | Só o catálogo | título, artista, versão, link, consultas e o que está na caixa de busca |
 | Tudo | o acima mais letra, acordes, tempos e anotações |
 
-É **um navegador, um aparelho**: não há sincronização. Para levar a outro, **Exportar cópia completa** e
-**Importar ou restaurar** lá. Sincronizar exigiria um backend com autenticação, que não foi criado.
-**Apagar meus dados** limpa a tela e remove só as chaves `cifras-local:v1`.
-
 ### Endereço dividido (GitHub Pages)
 O navegador separa o armazenamento por **origem**, não por pasta nem por nome de chave: qualquer página em
-`lucasdoreac.github.io` consegue ler o que for salvo ali. Por isso, em `*.github.io`:
-- nada é lido nem gravado antes de um pedido explícito (abrir o catálogo ou guardar), com o aviso na tela;
-- o pedido vale para aquela aba (`sessionStorage`); numa visita nova, pergunta de novo;
-- ao abrir o que estava salvo, ele é juntado ao da tela, sem sobrescrever.
+`lucasdoreac.github.io` lê o que for salvo ali. Por isso, em `*.github.io`:
+- o que é guardado vai **cifrado**, só em `cifras-local:v1:cofre`: AES-GCM de 256 bits, chave derivada da senha
+  por PBKDF2-HMAC-SHA-256 com 600 000 iterações (o número do
+  [guia da OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)), `salt` de
+  16 bytes por catálogo e IV novo de 12 bytes a cada gravação. A chave não é exportável e fica só em memória;
+- a chave sem cifra `cifras-local:v1` nunca é lida nem gravada ali;
+- sem digitar a senha nada é lido, decifrado ou gravado, e a tela funciona como sessão sem senha;
+- senha errada ou conteúdo adulterado são recusados sem tocar no que está guardado;
+- **Trancar** esquece a chave e tira as cifras da tela. Cada página nova (catálogo, editor) pede a senha de novo;
+- criar o catálogo protegido pede a senha duas vezes, com no mínimo 10 caracteres.
 
-Isso protege contra leitura acidental, não contra outra página da mesma origem. Para isolamento de verdade, use
-endereço próprio.
+**O que isso não protege:** código malicioso no próprio editor ou em outra página da mesma origem (inclusive um
+service worker) pode agir enquanto o catálogo está aberto ou capturar a senha digitada. Quem copiar o conteúdo
+cifrado pode tentar adivinhar a senha com calma, então use uma frase longa. **Senha esquecida não tem
+recuperação.** A exportação sai **sem cifra**: guarde o arquivo como privado. **Apagar meus dados** remove as duas
+chaves `cifras-local:v1` e mais nada. Para isolamento de verdade, use endereço próprio.
 
 ## Publicar em endereço próprio (só quando autorizado)
     node editor/pacote.mjs https://cifras.SUA-CONTA.workers.dev PASTA_VAZIA
@@ -83,8 +92,8 @@ Gera `public/` e `wrangler.jsonc` para um Worker só de arquivos estáticos, **s
 para ele saem). Não publica nada. Falta validar com o `wrangler`.
 
 ## Testar
-    node --test editor/core.test.mjs editor/analise.test.mjs
-    node editor/e2e.mjs       # Chrome com --remote-debugging-port=9222; contextos descartáveis
+    node --test editor/core.test.mjs editor/analise.test.mjs editor/cofre.test.mjs
+    node editor/e2e.mjs       # Chrome em CDP (padrão http://127.0.0.1:9222); contextos descartáveis
     node editor/safari.mjs    # macOS, "Permitir Automação Remota" ligado no Safari
 
 O teste de navegador roda cada caso num contexto próprio, com prazo, e espera o efeito real, sem pausas fixas.
@@ -93,12 +102,25 @@ esconde as abas do teste; `PRAZO` é o limite por caso em ms; `SERVIDOR=http://1
 de fora (com `CASO=cifrador` ou `CASO=catálogo`). Nenhum teste usa a internet: `github.io`, o "endereço
 exclusivo" e as fontes do site são respondidos pelo próprio teste.
 
-`fixtures/` tem três mídias minúsculas geradas dos sinais de `sintese.js` (MP3, MP4 com som e MP4 sem som).
+Para não disputar a janela de ninguém, dá para usar um navegador sem tela:
+
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --remote-debugging-port=9333 \
+      --user-data-dir="$(mktemp -d)" --host-resolver-rules="MAP * ~NOTFOUND, EXCLUDE 127.0.0.1" about:blank
+    CDP=http://127.0.0.1:9333 node editor/e2e.mjs
+
+Nenhum arquivo de áudio ou vídeo fica no repositório nem no que o Pages serve: `midia-de-teste.mjs` gera WAV, MP3 e
+MP4 dos sinais de `sintese.js` numa pasta temporária (precisa do `ffmpeg`), que o teste apaga no fim.
 
 ## Avaliação de 25/12/2026
-Medido no Mac (Chrome e Safari 27.3), só com material sintético:
-- 24/24 testes unitários; 178/178 no Chrome em 390 e 1280 px (três rodadas normais, uma com abas escondidas e duas
-  com a CPU do Chrome 8x e 20x mais lenta); no servidor estático do Python, cifrador 60/60 e catálogo 27/27; 15/15 no Safari.
+Medido no Mac, só com material sintético:
+- 28/28 testes unitários; 194/194 no Chrome sem tela em 390 e 1280 px (uma rodada normal e uma com as abas
+  escondidas); no servidor estático do Python, cifrador 60/60 e catálogo 48/48.
+- Com a CPU do Chrome 20x mais lenta, os 12 casos passaram em execuções separadas, não numa rodada única: o
+  navegador sem tela era encerrado por algo de fora do teste (morreu também parado, aos 32 s, sem teste nenhum).
+- Privacidade no endereço dividido: nada legível, nem senha, chave ou áudio no armazenamento; senha errada e
+  conteúdo adulterado não alteram o guardado. Dois defeitos plantados de propósito (gravar sem cifra; trancar sem
+  limpar a tela) foram pegos pelo teste.
+- O Safari 27.3 passou 15/15 **antes** do cofre e **não foi repetido depois**.
 - Coberto de ponta a ponta: link + arquivo → rascunho → letra → correção e transposição → guardar → busca do
   catálogo → reabrir → marcar conferida → voltar; MP3, MP4, WAV; silêncio, ruído, arquivo que não é mídia, vazio,
   vídeo sem som, longo demais, cancelamento, tempo limite; nada de áudio persistido.
@@ -109,7 +131,7 @@ Medido no Mac (Chrome e Safari 27.3), só com material sintético:
   (hipótese: a deslizada com inércia consumia o toque).
 
 ## Limites
-- Falta testar com música real, em celular de verdade, no Firefox e com leitor de tela.
+- Falta testar com música real, em celular de verdade, no Firefox, com leitor de tela e o cofre no Safari.
 - No Safari os controles são acionados por script e o arquivo é posto no campo por script: seletor, mouse e toque
   reais nele não foram testados.
 - O `?` de incerteza não vai para o ChordPro (vai no JSON).
@@ -124,3 +146,4 @@ terceiros.
 - [`decodeAudioData`](https://developer.mozilla.org/docs/Web/API/BaseAudioContext/decodeAudioData): exige o arquivo inteiro e reamostra para a taxa do contexto.
 - [`OfflineAudioContext`](https://developer.mozilla.org/docs/Web/API/OfflineAudioContext/OfflineAudioContext)
 - `localStorage` basta aqui (só texto, poucos KB); IndexedDB só valeria para volumes maiores.
+- [`SubtleCrypto.deriveKey`](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/deriveKey) e [`AesGcmParams`](https://developer.mozilla.org/docs/Web/API/AesGcmParams)

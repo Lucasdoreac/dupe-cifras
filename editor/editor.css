@@ -32,6 +32,9 @@ legend { font-weight: 700; padding: 0 .3rem }
 .opcao { flex-direction: row; align-items: flex-start; gap: .6rem; font-weight: 400; font-size: 1rem; padding: .35rem 0; min-height: 2.75rem }
 .opcao input { width: 1.25rem; height: 1.25rem; min-height: 0; flex: none; margin: .1rem 0; accent-color: var(--acorde) }
 .opcao:has(:disabled) { opacity: .5 }
+#cofre { margin: 0 0 .75rem }
+#cofre-estado { margin: .5rem 0 0; font-weight: 700 }
+#cofre-estado:empty { margin: 0 }
 #privacidade-nota { color: var(--fraco); font-size: .95rem; margin: .25rem 0 .75rem; text-wrap: pretty }
 input, select, textarea, button, .arquivo { font: inherit; color: inherit; background: transparent; border: 3px solid var(--tinta); border-radius: 0; padding: .45rem .6rem; min-height: 2.75rem; max-width: 100% }
 input, select, textarea { width: 100%; font-weight: 400; font-size: 1rem }

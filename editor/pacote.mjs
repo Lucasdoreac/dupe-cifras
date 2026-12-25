@@ -18,7 +18,7 @@ if ((await readdir(destino)).length) { console.error('A pasta de destino precisa
 const raiz = fileURLToPath(new URL('.', import.meta.url));
 const publico = join(destino, 'public');
 await mkdir(publico);
-for (const nome of ['index.html', 'app.js', 'core.js', 'armazem.js', 'cifrador.js', 'analise.js', 'analise.worker.js', 'editor.css']) {
+for (const nome of ['index.html', 'app.js', 'core.js', 'armazem.js', 'cofre.js', 'cifrador.js', 'analise.js', 'analise.worker.js', 'editor.css']) {
   let texto = await readFile(join(raiz, nome), 'utf8');
   if (nome === 'index.html') {
     const marcado = texto.replace('name="origem-dedicada" content=""', `name="origem-dedicada" content="${origem}"`);

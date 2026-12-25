@@ -4,7 +4,9 @@
 // Portanto isto valida o app no motor do Safari, não o mouse, o teclado ou o toque reais (esses: e2e.mjs). Uso: node editor/safari.mjs
 import http from 'node:http';
 import { spawn } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
+import { readFile, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { gerarMidias } from './midia-de-teste.mjs';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -32,7 +34,7 @@ const wd = async (metodo, caminho, corpo) => {
   return value;
 };
 
-let sessao, falhas = 0, total = 0;
+let sessao, midias, falhas = 0, total = 0;
 const conferir = (nome, ok, detalhe = '') => { total++; if (!ok) falhas++; console.log(`${ok ? 'ok  ' : 'FALHA'} ${nome}${ok ? '' : ` ${JSON.stringify(detalhe)}`}`); };
 try {
   const s = await wd('POST', '/session', { capabilities: { alwaysMatch: { browserName: 'safari' } } });
@@ -70,9 +72,11 @@ try {
   await wd('POST', `${sessao}/refresh`, {});
   await pausa(1500);
   conferir('escolhendo salvar, recarregar mantém', await js(`return document.querySelector('[name=nivel]:checked').value==='tudo' && document.querySelectorAll('#folha .acorde').length===2`));
-  // Cifrador com decodificação real do Safari. O arquivo é posto no campo por script (mídia sintética de fixtures/).
+  // Cifrador com decodificação real do Safari. O arquivo é posto no campo por script (mídia sintética gerada agora e apagada no fim).
+  midias = await mkdtemp(join(tmpdir(), 'cifras-midia-'));
+  await gerarMidias(midias);
   for (const [nome, tipo] of [['acordes.mp3', 'audio/mpeg'], ['acordes.mp4', 'video/mp4'], ['sem-som.mp4', 'video/mp4']]) {
-    const b64 = (await readFile(join(RAIZ, 'fixtures', nome))).toString('base64');
+    const b64 = (await readFile(join(midias, nome))).toString('base64');
     await js(`const d=new DataTransfer();d.items.add(new File([Uint8Array.from(atob('${b64}'),c=>c.charCodeAt(0))],'${nome}',{type:'${tipo}'}));
       document.querySelector('#c-estado').textContent='';document.querySelector('#c-arquivo').files=d.files;document.querySelector('#cifrador').requestSubmit()`);
     let dito = '';
@@ -98,6 +102,7 @@ try {
   await pausa(300);
   conferir('apagar meus dados limpa o navegador', await js('return localStorage.length===0'));
 } finally {
+  if (midias) await rm(midias, { recursive: true, force: true });
   if (sessao) await wd('DELETE', sessao).catch(() => {});
   motor.kill();
   servidor.close();

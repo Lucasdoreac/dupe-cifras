@@ -1,7 +1,8 @@
 // Interface do editor. Todo texto da pessoa entra por textContent/value: nunca como HTML.
 import * as C from './core.js';
 import { cifrar } from './cifrador.js';
-import { CHAVE, dividido, permitido, consentido, consentir, desfazerConsentimento, avisoDividido } from './armazem.js';
+import { CHAVE, CHAVE_COFRE, dividido, permitido, avisoDividido } from './armazem.js';
+import { criarCofre, selar, abrirCofre, decifrar, lerEnvelope } from './cofre.js';
 
 const $ = s => document.querySelector(s);
 
@@ -11,14 +12,20 @@ let nivel = 'memoria';          // 'memoria' | 'metadados' | 'tudo'
 let sujo = false;               // há trabalho que sumiria ao fechar
 let bloqueado = false, ilegivel = false;
 
+// Endereço dividido: a chave só existe na memória desta página; some ao recarregar, sair ou trancar.
+let cofre = null, guardarDepois = false;
+let geracao = 0, gravando = 0, fila = Promise.resolve();  // gravações cifradas, em ordem
+const chaveEmUso = dividido ? CHAVE_COFRE : CHAVE;
+
 const avisar = mensagem => { $('#alerta').textContent = mensagem; $('#alerta').hidden = !mensagem; };
 /** Apaga só o aviso que começa assim: outro erro na tela fica até a pessoa agir. */
 const resolver = inicio => { if ($('#alerta').textContent.startsWith(inicio)) avisar(''); };
-const lerGravado = () => { try { return localStorage.getItem(CHAVE); } catch { bloqueado = true; return null; } };
+const lerGravado = () => { try { return localStorage.getItem(chaveEmUso); } catch { bloqueado = true; return null; } };
 const temGravado = () => lerGravado() !== null;
 
 /** Remove só as chaves desta página; o resto do armazenamento da origem não é tocado. */
 function apagarGravado() {
+  geracao++;  // gravação ainda na fila não pode recriar o que foi apagado
   try {
     for (const k of Object.keys(localStorage)) if (k === CHAVE || k.startsWith(`${CHAVE}:`)) localStorage.removeItem(k);
     ilegivel = false;
@@ -26,29 +33,37 @@ function apagarGravado() {
   } catch { avisar('Não foi possível apagar. Limpe os dados deste site nas opções do navegador.'); return false; }
 }
 
-function carregar() {
-  if (!consentido()) return;  // em endereço dividido, nada é lido sem a pessoa pedir
-  const bruto = lerGravado();
-  if (bloqueado) { avisar('Este navegador bloqueou o armazenamento. Dá para editar, mas exporte antes de fechar.'); return; }
-  if (bruto === null) return;
+function aplicarSalvo(claro) {
   try {
-    const o = JSON.parse(bruto);
-    const { musicas, consultas } = C.lerJSON(bruto);
+    const o = JSON.parse(claro);
+    const { musicas, consultas } = C.lerJSON(claro);
     banco = { musicas, consultas, aberta: String(o.aberta ?? ''), termo: String(o.termo ?? '') };
     nivel = o.nivel === 'metadados' ? 'metadados' : 'tudo';
     ilegivel = false;
+    return true;
   } catch {
     ilegivel = true;
     avisar('O que estava salvo está ilegível e não foi alterado. Use "Apagar meus dados" para descartar.');
+    return false;
   }
+}
+
+function carregar() {
+  if (dividido || !permitido) return;  // em endereço dividido, só com a senha (ver destravar)
+  const bruto = lerGravado();
+  if (bloqueado) { avisar('Este navegador bloqueou o armazenamento. Dá para editar, mas exporte antes de fechar.'); return; }
+  if (bruto !== null) aplicarSalvo(bruto);
 }
 
 /** Grava conforme a escolha. Devolve false quando o navegador recusa. */
 function gravar() {
   if (nivel === 'memoria') return true;
+  if (dividido && !cofre) return false;
   const musicas = nivel === 'metadados' ? C.soCatalogo(banco.musicas) : banco.musicas;
+  const claro = JSON.stringify({ formato: 'cifras-local', versao: 1, nivel, ...banco, musicas });
+  if (dividido) { gravarCifrado(claro); return true; }
   try {
-    localStorage.setItem(CHAVE, JSON.stringify({ formato: 'cifras-local', versao: 1, nivel, ...banco, musicas }));
+    localStorage.setItem(CHAVE, claro);
     resolver('Não foi possível salvar');
     return true;
   } catch {
@@ -57,39 +72,124 @@ function gravar() {
   }
 }
 
+function gravarCifrado(claro) {
+  const minha = geracao, usado = cofre;
+  gravando++;
+  fila = fila.then(async () => {
+    if (minha !== geracao) return;
+    const envelope = await selar(usado, claro);
+    if (minha !== geracao) return;
+    const atual = localStorage.getItem(CHAVE_COFRE);
+    if (atual !== null && lerEnvelope(atual).sal !== usado.sal) throw new Error('outro cofre');  // nunca por cima de outro
+    localStorage.setItem(CHAVE_COFRE, envelope);
+    resolver('Não foi possível salvar');
+  }).catch(() => {
+    if (minha !== geracao) return;
+    nivel = 'memoria';
+    avisar('Não foi possível salvar (armazenamento cheio, bloqueado ou trocado em outra aba). Exporte uma cópia para não perder o trabalho.');
+    desenhar();
+    mostrarPrivacidade();
+  }).finally(() => { gravando--; });
+}
+
 function mostrarPrivacidade() {
   for (const r of document.querySelectorAll('[name="nivel"]')) {
     r.checked = r.value === nivel;
-    r.disabled = r.value !== 'memoria' && (!permitido || bloqueado);
+    r.disabled = r.value !== 'memoria' && (!permitido || bloqueado || (dividido && !cofre));
   }
-  $('#abrir-catalogo').hidden = consentido() || !dividido || bloqueado;
+  $('#cofre').hidden = !dividido || bloqueado;
+  $('#cofre-form').hidden = !!cofre;
+  $('#trancar').hidden = !cofre;
   $('#privacidade-nota').textContent = bloqueado ? 'O navegador não deixa esta página salvar.'
     : !permitido ? 'Salvar está desligado neste endereço. Exporte uma cópia para guardar.'
-    : !consentido() ? `${avisoDividido} Nada foi lido nem gravado. Abra o seu catálogo ou escolha salvar se aceitar isso.`
-    : dividido ? `${avisoDividido} O salvo fica sem criptografia, só neste navegador.`
+    : dividido && !cofre ? `${avisoDividido} Sem a senha nada é lido nem gravado. Ela não é enviada nem tem recuperação.`
+    : dividido ? 'Destravado. O que for guardado vai cifrado; a chave some ao recarregar, mudar de página ou trancar. Isso não protege contra código malicioso nesta página ou em outra deste endereço. A cópia exportada não é cifrada.'
     : `O que for salvo fica sem criptografia neste navegador. Quem usa este perfil, extensões e qualquer página aberta em ${location.origin} conseguem ler.`;
 }
 
-/** Primeiro acesso ao salvo num endereço dividido: só depois de um pedido explícito, e sem sobrescrever. */
-function abrirCatalogo() {
-  consentir();
-  const naTela = banco;
-  carregar();
-  if (banco !== naTela) {
-    banco.musicas = C.unirAoSalvo(banco.musicas, naTela.musicas);
-    for (const c of naTela.consultas.slice().reverse()) banco.consultas = C.registrarConsulta(banco.consultas, c.termo, c.quando);
-    banco.aberta = naTela.aberta || banco.aberta;
-    if (naTela.musicas.length) gravar();
+/** Abre (ou cria) o catálogo cifrado. A senha errada não lê nem grava nada. */
+async function destravar(evento) {
+  evento.preventDefault();
+  const campo = $('#senha'), repetir = $('#senha2'), caixa = $('#senha2-caixa');
+  const dizer = mensagem => { $('#cofre-estado').textContent = mensagem; };
+  const senha = campo.value;
+  if (!senha) { dizer('Digite a senha.'); campo.focus(); return; }
+  const bruto = lerGravado();
+  if (bloqueado) { mostrarPrivacidade(); return; }
+  if (bruto === null && caixa.hidden) {
+    caixa.hidden = false;
+    dizer('Não há catálogo guardado aqui. Repita a senha para criar um; sem ela não há como recuperar.');
+    repetir.focus();
+    return;
   }
+  if (bruto === null && repetir.value !== senha) { dizer('As senhas não são iguais.'); repetir.focus(); return; }
+  $('#destravar').disabled = true;
+  dizer('Abrindo…');
+  try {
+    if (bruto === null) {
+      cofre = await criarCofre(senha);
+      nivel = 'tudo';
+      gravar();
+      dizer('Catálogo protegido criado.');
+    } else {
+      const aberto = await abrirCofre(senha, bruto);
+      const naTela = banco;
+      if (!aplicarSalvo(aberto.claro)) { dizer(''); return; }
+      cofre = aberto.cofre;
+      banco.musicas = C.unirAoSalvo(banco.musicas, naTela.musicas);
+      for (const c of naTela.consultas.slice().reverse()) banco.consultas = C.registrarConsulta(banco.consultas, c.termo, c.quando);
+      banco.aberta = naTela.aberta || banco.aberta;
+      if (guardarDepois) nivel = 'tudo';
+      if (naTela.musicas.length || guardarDepois) gravar();
+      $('#termo').value = banco.termo;
+      dizer('Catálogo aberto.');
+    }
+    guardarDepois = false;
+    campo.value = repetir.value = '';
+    caixa.hidden = true;
+  } catch (erro) {
+    campo.value = repetir.value = '';
+    dizer(erro.message);
+    campo.focus();
+  } finally {
+    $('#destravar').disabled = false;
+  }
+  desenhar();
+  mostrarPrivacidade();
+  abrirPeloEndereco();
+}
+
+/** Tira da tela tudo o que veio do catálogo ou foi digitado. */
+function limparTela() {
+  banco = { musicas: [], consultas: [], aberta: '', termo: '' };
+  nivel = 'memoria';
+  sujo = guardarDepois = false;
+  passado.clear();
+  futuro.clear();
+  selecionado = '';
+  cancelar?.();
+  proxima = -1;
+  for (const f of document.querySelectorAll('#busca, #dados, #cifrador, #cofre-form')) f.reset();
+  $('#texto').value = $('#acorde').value = $('#letra').value = '';
+  $('#c-estado').textContent = $('#cofre-estado').textContent = '';
+  $('#c-ver').hidden = $('#senha2-caixa').hidden = true;
+  // A seção do editor fica escondida, mas o que estava desenhado nela não pode sobrar no documento.
+  for (const id of ['#folha', '#estimativas']) $(id).replaceChildren();
+  for (const id of ['#selecao-nome', '#dica', '#no-catalogo span']) $(id).textContent = '';
+  $('#abrir-link').removeAttribute('href');
+  avisar('');
+}
+
+async function trancar() {
+  if (sujo && nivel !== 'tudo' && !confirm('A letra e os acordes não guardados somem ao trancar. Trancar mesmo assim?')) return;
+  await fila;
+  cofre = null;
+  limparTela();
   desenhar();
   mostrarPrivacidade();
 }
 
 function escolherNivel(novo) {
-  if (novo !== 'memoria' && !consentido()) {
-    if (!confirm(`${avisoDividido} Guardar o seu catálogo aqui mesmo assim?`)) { mostrarPrivacidade(); return; }
-    abrirCatalogo();
-  }
   const antes = nivel;
   const perguntas = [
     ilegivel && novo !== 'memoria' && 'Há dados salvos ilegíveis. Substituir pelos da tela?',
@@ -98,7 +198,11 @@ function escolherNivel(novo) {
   ].filter(Boolean);
   if (perguntas.every(p => confirm(p))) {
     nivel = novo;
-    if (novo === 'memoria') { if (antes !== 'memoria' && !apagarGravado()) nivel = antes; sujo = banco.musicas.length > 0; }
+    if (novo === 'memoria') {
+      if (antes !== 'memoria' && !apagarGravado()) nivel = antes;
+      else cofre = null;
+      sujo = banco.musicas.length > 0;
+    }
     else if (gravar()) ilegivel = false;
     else nivel = antes;
   }
@@ -108,25 +212,13 @@ function escolherNivel(novo) {
 function apagarTudo() {
   if (!confirm('Apagar as cifras e consultas desta página, na tela e no navegador? Exporte antes se quiser guardar.')) return;
   if (!apagarGravado()) return;
-  desfazerConsentimento();
-  banco = { musicas: [], consultas: [], aberta: '', termo: '' };
-  nivel = 'memoria';
-  sujo = false;
-  passado.clear();
-  futuro.clear();
-  selecionado = '';
-  cancelar?.();
-  proxima = -1;
-  for (const f of document.querySelectorAll('#busca, #dados, #cifrador')) f.reset();
-  $('#texto').value = $('#acorde').value = $('#letra').value = '';
-  $('#c-estado').textContent = '';
-  $('#c-ver').hidden = true;
-  avisar('');
+  cofre = null;
+  limparTela();
   desenhar();
   mostrarPrivacidade();
 }
 
-addEventListener('beforeunload', e => { if (sujo && nivel !== 'tudo') e.preventDefault(); });
+addEventListener('beforeunload', e => { if (gravando || (sujo && nivel !== 'tudo')) e.preventDefault(); });
 
 /* ---------- estado do editor ---------- */
 let selecionado = '';  // id do acorde
@@ -546,10 +638,17 @@ addEventListener('keydown', e => {
 
 $('#guardar-catalogo').addEventListener('click', () => {
   if (!permitido || bloqueado) { $('#dica').textContent = 'Aqui não dá para guardar: use Exportar JSON.'; return; }
+  if (dividido && !cofre) {
+    guardarDepois = true;
+    $('#dica').textContent = 'Para guardar aqui, digite ou crie a senha do seu catálogo.';
+    $('#senha').focus();
+    return;
+  }
   escolherNivel('tudo');
   desenhar();
 });
-$('#abrir-catalogo').addEventListener('click', abrirCatalogo);
+$('#cofre-form').addEventListener('submit', destravar);
+$('#trancar').addEventListener('click', trancar);
 $('#excluir').addEventListener('click', () => {
   const m = atual();
   if (!confirm(`Excluir "${m.titulo || 'Sem título'}" deste navegador?`)) return;
@@ -684,13 +783,20 @@ $('#importar').addEventListener('change', async e => {
   }
 });
 
-addEventListener('storage', e => {
-  if (nivel === 'memoria' || (e.key !== null && e.key !== CHAVE)) return;
-  if (temGravado()) carregar();
-  else {
+addEventListener('storage', async e => {
+  if ((dividido ? !cofre : nivel === 'memoria') || (e.key !== null && e.key !== chaveEmUso)) return;
+  if (!temGravado()) {
     nivel = 'memoria';
+    cofre = null;
     avisar('Os dados salvos foram apagados em outra aba. Nada mais será gravado até você escolher de novo.');
-  }
+  } else if (dividido) {
+    try { aplicarSalvo(await decifrar(cofre, lerGravado())); }
+    catch {
+      nivel = 'memoria';
+      cofre = null;
+      avisar('O catálogo guardado mudou em outra aba. Nada mais será gravado até você destravar de novo.');
+    }
+  } else carregar();
   desenhar();
   mostrarPrivacidade();
 });
@@ -709,5 +815,6 @@ carregar();
 $('#termo').value = banco.termo;
 desenhar();
 mostrarPrivacidade();
+if (dividido && location.hash.startsWith('#m=')) $('#cofre-estado').textContent = 'Digite a senha para abrir a cifra escolhida.';
 abrirPeloEndereco();
 addEventListener('hashchange', abrirPeloEndereco);

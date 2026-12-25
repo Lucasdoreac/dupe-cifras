@@ -12,7 +12,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: node --test editor/core.test.mjs editor/analise.test.mjs
+      - run: node --test editor/core.test.mjs editor/analise.test.mjs editor/cofre.test.mjs
   navegador:
     runs-on: ubuntu-latest
     steps:
@@ -20,6 +20,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - name: ffmpeg para gerar as mídias de teste
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - name: Chrome sem acesso à rede
         run: |
           google-chrome --headless=new --remote-debugging-port=9222 --user-data-dir="$RUNNER_TEMP/perfil" \

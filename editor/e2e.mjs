@@ -1,16 +1,17 @@
 // Teste no navegador real, por DevTools Protocol, sem dependências.
-// Uso: node editor/e2e.mjs  (precisa de um Chrome com --remote-debugging-port=9222)
+// Uso: node editor/e2e.mjs  (precisa de um Chrome com depuração remota, na 9222 ou em CDP=, e de ffmpeg)
 // Cada caso abre um contexto descartável: não lê nem grava no armazenamento do perfil.
 // CASO=390 roda só os casos com esse texto no nome; LENTO=20 atrasa a CPU do Chrome;
 // ESCONDIDA=1 esconde as abas do teste; PRAZO é o limite de cada caso em ms (90000).
 import http from 'node:http';
-import { readFile, writeFile, mkdtemp, readdir, rm, stat } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, mkdtemp, readdir, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, extname } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { TAXA } from './analise.js';
 import { TRIADE, trecho, juntar, ruido, wav } from './sintese.js';
+import { gerarMidias } from './midia-de-teste.mjs';
 
 const RAIZ = fileURLToPath(new URL('.', import.meta.url));
 const TIPOS = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
@@ -38,11 +39,12 @@ const outro = http.createServer(servidor.listeners('request')[0]);
 await new Promise(r => outro.listen(0, '127.0.0.1', r));
 const URL_OUTRA_ORIGEM = `http://127.0.0.1:${outro.address().port}/editor/`;
 const simulados = new Map();  // https://... respondidos aqui dentro, sem rede
-const TMP = await mkdtemp(join(tmpdir(), 'cifras-e2e-'));
 
-const { webSocketDebuggerUrl } = await (await fetch('http://127.0.0.1:9222/json/version')).json();
+const CDP = process.env.CDP ?? 'http://127.0.0.1:9222';
+const { webSocketDebuggerUrl } = await (await fetch(`${CDP}/json/version`)).json();
 const ws = new WebSocket(webSocketDebuggerUrl);
 await new Promise(r => { ws.onopen = r; });
+const TMP = await mkdtemp(join(tmpdir(), 'cifras-e2e-'));  // só depois de conectar, para não sobrar pasta
 let id = 0, sessao;
 const esperando = new Map(), pedidos = [], erros = [];
 let respostaDialogo = true;
@@ -251,7 +253,10 @@ async function caso(nome, corpo) {
   }
 }
 
+const FIXTURES = join(TMP, 'midia');  // gerada agora e apagada no fim, junto com TMP
 try {
+  await mkdir(FIXTURES);
+  await gerarMidias(FIXTURES);
   const ENTRADA = '<img src=x onerror=window.invadido=1>';
   for (const largura of [1280, 390]) await caso(`${largura} px`, async () => {
     const alvo = await novaAba(largura);
@@ -259,6 +264,7 @@ try {
     await recarregar();
     const apontar = largura < 600 ? tocar : clicar;
 
+    conferir('endereço só desta página: sem senha', await ev(`document.querySelector('#cofre').hidden`));
     conferir('padrão é não gravar', await ev(`document.querySelector('[name=nivel]:checked').value==='memoria' && localStorage.length===0`));
     await apontar('[name=nivel][value=tudo]');
 
@@ -441,45 +447,129 @@ try {
   simulados.set(GH, { base: '/dupe-cifras/' });
   simulados.set('https://fonts.googleapis.com', { vazio: true });  // fontes do site, sem rede
   const PLANTADA = JSON.stringify({ nivel: 'tudo', musicas: [{ id: 'plantada', titulo: 'Plantada', linhas: [{ texto: 'verso inventado', acordes: [] }] }], consultas: [] });
-  // Conta as leituras da chave e deixa um catálogo salvo de antes (uma vez por aba).
-  const ESPIAO = `window.__leiturasAcervo=0;const g=Storage.prototype.getItem;Storage.prototype.getItem=function(k){if(k==='cifras-local:v1')window.__leiturasAcervo++;return g.call(this,k)};
+  // Conta as leituras das chaves do catálogo e deixa um texto claro, como se outra página o tivesse escrito.
+  const COFRE = 'cifras-local:v1:cofre', SENHA = 'senha inventada de teste';
+  const ESPIAO = `const g=Storage.prototype.getItem;window.__leiturasAcervo=0;window.__ler=k=>g.call(localStorage,k);
+    Storage.prototype.getItem=function(k){if(String(k).startsWith('cifras-local'))window.__leiturasAcervo++;return g.call(this,k)};
     if(!sessionStorage.getItem('plantado')){sessionStorage.setItem('plantado','1');localStorage.setItem('cifras-local:v1',${JSON.stringify(PLANTADA)})}`;
-  const leituras = () => ev('window.__leiturasAcervo');
-  const bruto = () => ev(`(()=>{window.__leiturasAcervo--;return localStorage.getItem('cifras-local:v1')})()`);  // leitura do próprio teste
+  const leituras = () => ev('__leiturasAcervo');
+  const selado = () => ev(`__ler('${COFRE}')`);
+  /** Espera a fila de gravação assentar: o envelope muda e depois para de mudar. */
+  const gravado = async antes => {
+    await exigir(`__ler('${COFRE}')!==${JSON.stringify(antes)}`, 'gravar o envelope cifrado');
+    let atual = await selado(), anterior;
+    do { anterior = atual; await pausa(300); atual = await selado(); } while (atual !== anterior);
+    return atual;
+  };
+  const destravar = async (senha, repetir, apontar = clicar) => {
+    await ev(`document.querySelector('#cofre-estado').textContent=''`);
+    await digitar('#senha', senha);
+    if (repetir !== undefined) await digitar('#senha2', repetir);
+    await apontar('#destravar');
+    await exigir(`(()=>{const t=document.querySelector('#cofre-estado').textContent;return !document.querySelector('#destravar').disabled&&!!t&&!t.endsWith('…')})()`, 'o cofre responder');
+    return ev(`document.querySelector('#cofre-estado').textContent`);
+  };
+  /** Tudo o que está guardado no navegador, menos o texto claro plantado pelo próprio teste. */
+  const guardadoTodo = () => ev(`(async()=>JSON.stringify({local:Object.keys(localStorage).sort(),sessao:Object.keys(sessionStorage),
+    valores:Object.keys(localStorage).filter(k=>__ler(k)!==${JSON.stringify(PLANTADA)}).map(__ler),
+    bancos:(await indexedDB.databases()).length,caches:(await caches.keys()).length}))()`);
+  const semSegredo = (tudo, segredos) => segredos.every(t => !tudo.includes(t) && !tudo.includes(Buffer.from(t).toString('base64').replace(/=+$/, '')));
+  const SEGREDOS = [SENHA, 'Ensaio Cifrado', 'verso reservado inventado', 'anotação reservada', 'exemplo.invalid', 'RIFF'];
+  const semNaTela = () => ev(`!/verso reservado|anotação reservada|Ensaio Cifrado/.test(document.body.textContent+document.body.innerHTML+[...document.querySelectorAll('input,textarea')].map(e=>e.value).join()) && !document.querySelector('#lista li')`);
 
-  await caso('github.io: nada sem pedido, e sem sobrescrever', async () => {
+  await caso('github.io: catálogo cifrado', async () => {
     const alvo = await novaAba(390, ESPIAO, `${GH}/dupe-cifras/editor/`);
-    conferir('github.io: nada é lido ao abrir', await leituras() === 0 && await ev(`!document.querySelector('#lista li') && !document.querySelector('#abrir-catalogo').hidden`), await leituras());
+    conferir('github.io: nada é lido ao abrir e sem senha não há onde salvar', await leituras() === 0 && await ev(`!document.querySelector('#lista li') && !document.querySelector('#cofre').hidden && [...document.querySelectorAll('[name=nivel]')].map(r=>r.disabled).join()==='false,true,true'`), await leituras());
     await tocar('#nova');
-    await digitar('#titulo', 'Só na memória');
-    await digitar('#termo', 'memória', true);
-    conferir('github.io: nenhuma leitura durante o uso', await leituras() === 0, await leituras());
-    conferir('github.io: nada é gravado sem pedido', await bruto() === PLANTADA);
-    respostaDialogo = false;
+    await digitar('#titulo', 'Ensaio Cifrado');
+    await digitar('#termo', 'cifrado', true);
+    conferir('github.io: nenhuma leitura durante o uso e nada gravado', await leituras() === 0 && await selado() === null && await ev(`__ler('cifras-local:v1')`) === PLANTADA, await leituras());
     await tocar('#guardar-catalogo');
-    conferir('github.io: recusar o aviso não lê nem grava', await leituras() === 0 && await bruto() === PLANTADA && await ev(`document.querySelector('[name=nivel]:checked').value==='memoria'`));
-    respostaDialogo = true;
-    await tocar('#guardar-catalogo');
-    const salvo = JSON.parse(await bruto());
-    conferir('github.io: ao aceitar, o que já estava salvo continua e o novo entra', salvo.musicas.map(m => m.titulo).sort().join() === 'Plantada,Só na memória' && salvo.musicas.find(m => m.id === 'plantada').linhas[0].texto === 'verso inventado', salvo.musicas);
+    conferir('github.io: guardar sem senha leva ao campo da senha', await ev(`document.activeElement.id==='senha'`) && await selado() === null);
+
+    const primeiro = await destravar('curta', undefined, tocar);
+    const curta = await destravar('curta', 'curta', tocar);
+    const diferente = await destravar(SENHA, 'outra senha qualquer', tocar);
+    conferir('senha curta ou repetição diferente não criam nada', /Não há catálogo/.test(primeiro) && /pelo menos 10/.test(curta) && /não são iguais/.test(diferente) && await selado() === null, [primeiro, curta, diferente]);
+    const criado = await destravar(SENHA, SENHA, tocar);
+    let envelope = await gravado(null);
+    conferir('cofre criado com a senha', /criado/.test(criado) && JSON.parse(envelope).formato === 'cifras-cofre' && await ev(`document.querySelector('#senha').value===''`), criado);
+    await digitar('#texto', '[C]verso reservado inventado');
+    await tocar('#aplicar');
+    await digitar('#notas', 'anotação reservada');
+    await digitar('#link', 'https://video.exemplo.invalid/reservado');
+    envelope = await gravado(envelope);
+    const tudo = await guardadoTodo(), t0 = JSON.parse(tudo);
+    conferir('guardado só cifrado: sem letra, título, anotação, link, senha ou áudio', semSegredo(tudo, SEGREDOS) && t0.local.join() === `cifras-local:v1,${COFRE}` && t0.sessao.join() === 'plantado' && !t0.bancos && !t0.caches, tudo.slice(0, 300));
+    conferir('texto claro escrito por outra página é ignorado', await ev(`!document.querySelector('#lista').textContent.includes('Plantada')`));
     const t = await semTransbordo();
-    conferir('aviso cabe em 390 px', t.sobra <= 0, t);
+    conferir('cofre cabe em 390 px', t.sobra <= 0, t);
+
     await recarregar();
-    conferir('github.io: na mesma sessão da aba, reabre o catálogo', (await resumo()).cifras === 2, await resumo());
+    conferir('recarregar tranca: nada lido e nada na tela', await leituras() === 0 && await semNaTela(), await leituras());
+    const errada = await destravar('senha errada de teste', undefined, tocar);
+    conferir('senha errada não abre nem sobrescreve', /Senha errada/.test(errada) && await selado() === envelope && await semNaTela(), errada);
+    await destravar(SENHA, undefined, tocar);
+    conferir('senha certa reabre a cifra', await ev(`document.querySelector('#titulo').value==='Ensaio Cifrado' && document.querySelector('#folha').textContent.includes('verso reservado inventado') && document.querySelector('#folha .acorde').textContent==='C'`));
+    await digitar('#titulo', 'Ensaio Cifrado Revisado');
+    envelope = await gravado(envelope);
+    await recarregar();
+    await destravar(SENHA, undefined, tocar);
+    conferir('a edição volta depois de recarregar', await ev(`document.querySelector('#titulo').value==='Ensaio Cifrado Revisado' && document.querySelectorAll('#lista li').length===1`));
+    await tocar('#trancar');
+    await exigir(`!document.querySelector('#lista li')`, 'trancar');
+    conferir('trancar tira da tela letra, anotações e lista', await semNaTela() && await selado() === envelope);
+
+    const e = JSON.parse(envelope);
+    const adulterado = JSON.stringify({ ...e, dados: (e.dados[0] === 'A' ? 'B' : 'A') + e.dados.slice(1) });
+    await ev(`localStorage.setItem('${COFRE}', ${JSON.stringify(adulterado)})`);
+    const recusa = await destravar(SENHA, undefined, tocar);
+    conferir('envelope adulterado é recusado e não é sobrescrito', /alterado/.test(recusa) && await selado() === adulterado && await semNaTela(), recusa);
+    await tocar('#apagar-dados');
+    conferir('apagar meus dados remove o cofre mesmo trancado', await selado() === null);
     await fechar(alvo);
   });
 
   await caso('github.io: catálogo do site', async () => {
-    const alvo = await novaAba(1280, ESPIAO, `${GH}/dupe-cifras/`, `!!document.querySelector('#meu-estado')`);
-    conferir('catálogo em github.io: não lê sozinho', await leituras() === 0 && await ev(`document.querySelectorAll('main ol li').length===150 && !document.querySelector('#meu-catalogo').hidden`), await leituras());
-    respostaDialogo = false;
-    await clicar('#meu-catalogo');
-    conferir('catálogo em github.io: recusar não lê', await leituras() === 0 && await ev(`!document.querySelector('li[data-pessoal]')`));
-    respostaDialogo = true;
-    await clicar('#meu-catalogo');
-    await exigir(`!!document.querySelector('li[data-pessoal]')`, 'mostrar a entrada salva');
-    await seguir('li[data-pessoal] a', `location.pathname.endsWith('/editor/index.html') && ${PRONTA} && document.querySelector('#titulo').value==='Plantada'`, 'abrir a cifra pelo catálogo');
-    conferir('catálogo em github.io: depois do pedido, a cifra abre no editor', true);
+    const alvo = await novaAba(1280, ESPIAO, `${GH}/dupe-cifras/editor/`);
+    await clicar('#nova');
+    await digitar('#titulo', 'Ensaio Cifrado do Site');
+    await digitar('#texto', '[C]verso reservado inventado');
+    await clicar('#aplicar');
+    await clicar('#guardar-catalogo');
+    await destravar(SENHA);
+    await destravar(SENHA, SENHA);
+    let envelope = await gravado(null);
+    const noCatalogo = `!!document.querySelector('#meu-cofre') && !!document.querySelector('#meu-estado')`;
+    const abrirLista = async senha => {
+      await ev(`document.querySelector('#meu-estado').textContent=''`);
+      await digitar('#meu-senha', senha);
+      await clicar('#meu-catalogo');
+      await exigir(`(()=>{const t=document.querySelector('#meu-estado').textContent;return !!t&&!t.endsWith('…')})()`, 'o catálogo responder');
+      return ev(`document.querySelector('#meu-estado').textContent`);
+    };
+    await seguir('#no-catalogo a', noCatalogo, 'ir ao catálogo');
+    conferir('catálogo em github.io: nada lido sozinho e nenhuma entrada', await leituras() === 0 && await ev(`!document.querySelector('li[data-pessoal]') && document.querySelectorAll('main ol li').length===150 && !document.querySelector('#meu-cofre').hidden`), await leituras());
+    const errada = await abrirLista('senha errada de teste');
+    conferir('catálogo: senha errada não mostra nada', /Senha errada/.test(errada) && await ev(`!document.querySelector('li[data-pessoal]')`) && await selado() === envelope, errada);
+    await abrirLista(SENHA);
+    conferir('catálogo: com a senha, a cifra entra na lista', await ev(`document.querySelectorAll('li[data-pessoal]').length===1 && /Ensaio Cifrado do Site/.test(document.querySelector('li[data-pessoal]').textContent) && document.querySelector('#meu-senha').value===''`));
+    await digitar('main input[type=search]', 'cifrado do site');
+    await ev(`document.querySelector('main input[type=search]').dispatchEvent(new Event('input'))`);
+    conferir('catálogo: a busca do site acha a cifra protegida', await ev(`[...document.querySelectorAll('main ol li')].filter(l=>!l.hidden).length===1 && !document.querySelector('li[data-pessoal]').hidden`));
+    await seguir('li[data-pessoal] a', `location.hash.startsWith('#m=') && ${PRONTA}`, 'abrir pelo catálogo');
+    conferir('editor pede a senha de novo: a chave não passa de uma página a outra', await leituras() === 0 && await ev(`document.querySelector('#editor').hidden && /Digite a senha para abrir/.test(document.querySelector('#cofre-estado').textContent)`));
+    await destravar(SENHA);
+    conferir('depois da senha, abre a cifra escolhida', await ev(`!document.querySelector('#editor').hidden && document.querySelector('#titulo').value==='Ensaio Cifrado do Site'`));
+    await clicar('#conferir-tudo');
+    envelope = await gravado(envelope);
+    await seguir('#voltar', noCatalogo, 'voltar ao catálogo');
+    await abrirLista(SENHA);
+    conferir('catálogo mostra a revisão, sem duplicar', await ev(`document.querySelectorAll('li[data-pessoal]').length===1 && document.querySelector('li[data-pessoal] em').textContent==='conferida'`));
+    await clicar('#meu-ocultar');
+    conferir('ocultar tira as minhas cifras da lista', await ev(`!document.querySelector('li[data-pessoal]') && !document.querySelector('#meu-cofre').hidden`));
+    const tudo = await guardadoTodo();
+    conferir('catálogo: nada legível nem senha guardada', semSegredo(tudo, SEGREDOS), tudo.slice(0, 300));
     await fechar(alvo);
   });
 
@@ -499,7 +589,7 @@ try {
   // A política de segurança publicada tem de deixar o cifrador funcionar.
   const { root } = await cdp('DOM.getDocument');
   const { nodeId } = await cdp('DOM.querySelector', { nodeId: root.nodeId, selector: '#c-arquivo' });
-  await cdp('DOM.setFileInputFiles', { nodeId, files: [join(RAIZ, 'fixtures', 'acordes.mp3')] });
+  await cdp('DOM.setFileInputFiles', { nodeId, files: [join(FIXTURES, 'acordes.mp3')] });
   await clicar('#c-gerar');
   await exigir(`/Rascunho pronto|falhou|não /i.test(document.querySelector('#c-estado').textContent)`, 'o cifrador responder no pacote');
   conferir('pacote com a política publicada gera o rascunho', await ev(`/^Rascunho pronto: 4/.test(document.querySelector('#c-estado').textContent)`), await ev(`document.querySelector('#c-estado').textContent`));
@@ -515,7 +605,6 @@ try {
     const c=URL.createObjectURL.bind(URL),r=URL.revokeObjectURL.bind(URL);
     URL.createObjectURL=o=>{__n.url++;return c(o)};URL.revokeObjectURL=u=>{__n.urlSolta++;r(u)};
     window.Worker=class extends Worker{constructor(...a){super(...a);__n.worker++}terminate(){__n.workerFim++;super.terminate()}};`;
-  const FIXTURES = join(RAIZ, 'fixtures');
   const escolher = async caminho => {
     const { root } = await cdp('DOM.getDocument');
     const { nodeId } = await cdp('DOM.querySelector', { nodeId: root.nodeId, selector: '#c-arquivo' });
