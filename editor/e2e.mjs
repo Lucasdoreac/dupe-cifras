@@ -138,7 +138,9 @@ const arrastar = async (de, para, comToque) => {
   const a = await ev(`(()=>{const r=document.querySelector(${JSON.stringify(de)}).getBoundingClientRect();return{x:r.x+8,y:r.y+r.height/2}})()`);
   const meio = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
   await aguardando('pointerup', async () => {
-    if (comToque) { await toque('touchStart', a); await toque('touchMove', meio); await toque('touchMove', b); await toque('touchEnd', b); }
+    // O dedo para antes de soltar. Arrasto solto em movimento vira deslizada com inércia, e o Chrome usa o toque
+    // seguinte só para pará-la (visto no CI: touchend no botão, sem clique).
+    if (comToque) { await toque('touchStart', a); await toque('touchMove', meio); await toque('touchMove', b); await pausa(150); await toque('touchMove', b); await toque('touchEnd', b); }
     else { await mouse('mousePressed', a); await mouse('mouseMoved', meio, { buttons: 1 }); await mouse('mouseMoved', b, { buttons: 1 }); await mouse('mouseReleased', b); }
   });
 };
