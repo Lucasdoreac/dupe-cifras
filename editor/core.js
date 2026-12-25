@@ -240,7 +240,9 @@ export function chaveDoLink(link) {
     : casa === 'youtube.com' ? (u.pathname === '/watch' ? u.searchParams.get('v') : /^\/(shorts|embed|live)\/([^/]+)/.exec(u.pathname)?.[2])
     : '';
   u.hash = '';
-  return video ? `youtube:${video}` : u.href;
+  // Arquivo da biblioteca própria: o mesmo em qualquer porta deste computador.
+  const meu = ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname) && /\/biblioteca\/([0-9a-f]{16})\.\w+$/.exec(u.pathname)?.[1];
+  return video ? `youtube:${video}` : meu ? `biblioteca:${meu}` : u.href;
 }
 
 /** A entrada que já representa esta: mesmo ID, mesmo link de origem ou mesmo artista + título + versão. */

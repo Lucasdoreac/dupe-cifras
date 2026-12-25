@@ -1,6 +1,7 @@
 // Interface do editor. Todo texto da pessoa entra por textContent/value: nunca como HTML.
 import * as C from './core.js';
 import { cifrar } from './cifrador.js';
+import { daBiblioteca, obter } from './biblioteca.js';
 import { CHAVE, CHAVE_COFRE, dividido, permitido, avisoDividido } from './armazem.js';
 import { criarCofre, selar, abrirCofre, decifrar, lerEnvelope } from './cofre.js';
 
@@ -675,9 +676,11 @@ $('#cifrador').addEventListener('submit', async evento => {
   const dizer = mensagem => { $('#c-estado').textContent = mensagem; };
   const linkDigitado = $('#c-link').value.trim(), link = C.linkSeguro(linkDigitado);
   if (linkDigitado && !link) { dizer('O link precisa começar com http:// ou https://.'); $('#c-link').focus(); return; }
-  const arquivo = $('#c-arquivo').files[0];
-  if (!arquivo) {
-    dizer(link ? 'A página não baixa o áudio do link. Escolha em "Arquivo" o áudio ou vídeo desta música que você já tem e pode usar.' : 'Escolha um arquivo de áudio ou vídeo.');
+  let arquivo = $('#c-arquivo').files[0], nomeDaBiblioteca = '';
+  // O arquivo escolhido à mão tem preferência; sem ele, só um link da própria biblioteca é buscado.
+  const buscarNaBiblioteca = !arquivo && daBiblioteca(link, location.href);
+  if (!arquivo && !buscarNaBiblioteca) {
+    dizer(link ? 'A página não baixa o áudio do link: ele não é da sua biblioteca e fica só como referência. Escolha em "Arquivo" o áudio ou vídeo desta música que você já tem e pode usar.' : 'Escolha um arquivo de áudio ou vídeo.');
     $('#c-arquivo').focus();
     return;
   }
@@ -687,6 +690,11 @@ $('#cifrador').addEventListener('submit', async evento => {
   $('#c-ver').hidden = true;
   $('#c-cancelar').hidden = false;
   try {
+    if (buscarNaBiblioteca) {
+      const achado = await obter(link, location.href, { sinal: controle.signal, progresso: andamento });
+      arquivo = achado.arquivo;
+      nomeDaBiblioteca = achado.item.titulo;
+    }
     const { segmentos } = await cifrar(arquivo, { sinal: controle.signal, progresso: andamento });
     const { linhas, estimativas } = C.rascunho(segmentos);
     if (!linhas.length) {
@@ -705,7 +713,7 @@ $('#cifrador').addEventListener('submit', async evento => {
       dizer(trocar ? 'Este link já estava no catálogo: troquei só o rascunho da análise.' : 'Este link já está no catálogo: abri a cifra, sem mudar nada.');
       return;
     }
-    const titulo = $('#c-titulo').value.trim() || arquivo.name.replace(/\.[^.]+$/, '');
+    const titulo = $('#c-titulo').value.trim() || String(nomeDaBiblioteca ?? '').trim() || arquivo.name.replace(/\.[^.]+$/, '');
     let versao = '';
     const igual = v => banco.musicas.some(x => C.chave(x) === C.chave({ artista: '', titulo, versao: v }));
     for (let n = 2; igual(versao); n++) versao = `rascunho ${n}`;

@@ -12,7 +12,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: node --test editor/core.test.mjs editor/analise.test.mjs editor/cofre.test.mjs
+      - run: node --test editor/core.test.mjs editor/analise.test.mjs editor/cofre.test.mjs editor/biblioteca.test.mjs
   navegador:
     runs-on: ubuntu-latest
     steps:

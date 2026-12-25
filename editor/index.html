@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; media-src blob:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; media-src blob:; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <!-- Preencher só quando a página tiver um endereço exclusivo (ver pacote.mjs). -->
 <meta name="origem-dedicada" content="">
@@ -27,7 +27,7 @@
       <label>Título <input id="c-titulo" autocomplete="off"></label>
       <label>Link de referência (opcional) <input id="c-link" type="url" inputmode="url" autocomplete="off" placeholder="https://" aria-describedby="c-ajuda"></label>
       <label class="largo">Arquivo de áudio ou vídeo <input type="file" id="c-arquivo" accept="audio/*,video/*" aria-describedby="c-ajuda"></label>
-      <p id="c-ajuda" class="largo">O link só é guardado e aberto à parte: esta página não baixa áudio do YouTube nem de outro site. Escolha um arquivo que você tem o direito de usar, do aparelho ou de uma pasta da nuvem que apareça no seletor. Até 15 minutos.</p>
+      <p id="c-ajuda" class="largo">De YouTube e de outros sites, o link só é guardado e aberto à parte: esta página não baixa o áudio. Escolha um arquivo que você tem o direito de usar, do aparelho ou de uma pasta da nuvem que apareça no seletor. Só neste computador, o link de um arquivo da sua biblioteca é buscado sozinho. Até 15 minutos.</p>
       <div class="acoes">
         <button type="submit" id="c-gerar">Gerar rascunho</button>
         <button type="button" id="c-cancelar" hidden>Cancelar</button>

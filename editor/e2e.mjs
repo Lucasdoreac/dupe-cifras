@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { TAXA } from './analise.js';
 import { TRIADE, trecho, juntar, ruido, wav } from './sintese.js';
 import { gerarMidias } from './midia-de-teste.mjs';
+import { adicionar } from './biblioteca-cli.mjs';
 
 const RAIZ = fileURLToPath(new URL('.', import.meta.url));
 const TIPOS = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
@@ -22,8 +23,16 @@ const arquivoDe = caminho => {
   const m = /^editor\/([\w.-]*)$/.exec(caminho);
   return m ? join(RAIZ, m[1] || 'index.html') : null;
 };
+let bibliotecaDeTeste = null, bibliotecaTrava = false;  // nunca a pasta real do dono
 const servidor = http.createServer(async (req, res) => {
   const nome = new URL(req.url, 'http://x').pathname.slice(1);
+  const daBiblioteca = /^editor\/biblioteca\/([\w.]+)$/.exec(nome)?.[1];
+  if (daBiblioteca) {
+    // Travada: responde o começo e não termina, para dar tempo de cancelar.
+    if (bibliotecaTrava && daBiblioteca !== 'manifesto.json') return res.writeHead(200).write('RIFF');
+    const corpo = await readFile(join(bibliotecaDeTeste, daBiblioteca)).catch(() => null);
+    return res.writeHead(corpo ? 200 : 404).end(corpo);
+  }
   if (nome.endsWith('outra/pagina')) return res.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><link rel="icon" href="data:,"><title>outra</title>');
   if (nome === 'favicon.ico') return res.writeHead(204).end();
   try {
@@ -787,6 +796,57 @@ try {
     respostaDialogo = true;
     const depois = (await banco()).musicas;
     conferir('mesmo link não cria segunda entrada nem mexe na revisada', depois.length === 1 && depois[0].id === id && depois[0].linhas[0].acordes.every(c => c.conferida) && /já está no catálogo/.test(dito), [dito, depois]);
+    await fechar(alvo);
+  });
+
+  // Com SERVIDOR= de fora não há como servir a biblioteca temporária.
+  if (!process.env.SERVIDOR) await caso('cifrador: biblioteca própria por link', async () => {
+    bibliotecaDeTeste = join(TMP_CASO, 'biblioteca');
+    const item = await adicionar(bibliotecaDeTeste, join(FIXTURES, 'acordes.mp3'), 'Ensaio da Biblioteca');
+    const original = await readFile(join(FIXTURES, 'acordes.mp3'));
+    const link = `${URL_APP}biblioteca/${item.arquivo}`;
+    const alvo = await novaAba(390, CONTADORES);
+    await marcado('tudo');
+    const buscas = () => pedidos.filter(p => p.includes('/biblioteca/')).map(p => p.split('/biblioteca/')[1]);
+    const nada = async () => (await ev(`document.querySelectorAll('#lista li').length`)) === 0;
+    conferir('abrir a página não consulta a biblioteca', buscas().length === 0, buscas());
+
+    await digitar('#c-link', 'https://youtu.be/abc123');
+    conferir('link de fora, sem arquivo: erro claro e nenhuma busca', /não é da sua biblioteca/.test(await gerar(null, tocar)) && await nada() && buscas().length === 0);
+    await digitar('#c-link', `${URL_APP}biblioteca/../app.js`);
+    conferir('caminho que sai da pasta não é buscado', /não é da sua biblioteca/.test(await gerar(null, tocar)) && await nada() && buscas().length === 0);
+    await digitar('#c-link', `${URL_APP}biblioteca/${'0'.repeat(16)}.mp3`);
+    const fora = await gerar(null, tocar);
+    conferir('link fora da lista: só a lista é lida', /não está na lista/.test(fora) && await nada() && buscas().join() === 'manifesto.json', [fora, buscas()]);
+
+    bibliotecaTrava = true;
+    await digitar('#c-link', link);
+    await ev(`document.querySelector('#c-estado').textContent=''`);
+    await tocar('#c-gerar');
+    await exigir(`!document.querySelector('#c-cancelar').hidden && /biblioteca/.test(document.querySelector('#c-estado').textContent)`, 'a busca começar');
+    await tocar('#c-cancelar');
+    await terminou();
+    conferir('cancelar durante a busca não cria nada', /Cancelado/.test(await estado()) && await nada(), await estado());
+    bibliotecaTrava = false;
+
+    pedidos.length = 0;
+    await digitar('#c-link', link);
+    const pronto = await gerar(null, tocar);
+    conferir('o link da biblioteca vira rascunho sem escolher arquivo', /Rascunho pronto/.test(pronto) && await naFolha() === 'C G Am F', [pronto, await naFolha()]);
+    conferir('buscou só a lista e o arquivo', buscas().join() === `manifesto.json,${item.arquivo}`, buscas());
+    const cifra = (await banco()).musicas[0];
+    conferir('entra no catálogo com o título e o link da biblioteca', cifra.titulo === 'Ensaio da Biblioteca' && cifra.link === link, cifra);
+    const sobrou = await ev(`(async()=>({ local: JSON.stringify({...localStorage}), sessao: sessionStorage.length, caches: (await caches.keys()).length, bancos: (await indexedDB.databases()).length }))()`);
+    conferir('nenhum áudio fica no navegador', sobrou.local.length < 20_000 && !sobrou.local.includes('RIFF') && !sobrou.local.includes('ID3') && !sobrou.sessao && !sobrou.caches && !sobrou.bancos, { ...sobrou, local: sobrou.local.length });
+    conferir('o original continua igual', original.equals(await readFile(join(FIXTURES, 'acordes.mp3'))));
+
+    await digitar('#c-link', link.replace('127.0.0.1', 'localhost'));
+    conferir('o mesmo arquivo por localhost não é aceito nesta origem', /não é da sua biblioteca/.test(await gerar(null, tocar)) && (await banco()).musicas.length === 1);
+    respostaDialogo = false;
+    await digitar('#c-link', link);
+    const repetido = await gerar(null, tocar);
+    respostaDialogo = true;
+    conferir('o mesmo link não duplica a cifra', /já está no catálogo/.test(repetido) && (await banco()).musicas.length === 1, repetido);
     await fechar(alvo);
   });
 

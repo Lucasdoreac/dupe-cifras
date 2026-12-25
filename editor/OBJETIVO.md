@@ -2,6 +2,8 @@
 Cifrador: a pessoa chega com o link de referência e o próprio arquivo de áudio ou vídeo, recebe um rascunho de
 acordes editável, corrige, e a cifra fica no catálogo dela, pesquisável e reeditável. Definido pelo Hako em
 25/12/2026 (16h17, 16h18 e 16h27). O áudio nunca é guardado nem baixado de terceiros.
+Depois, no mesmo dia, o Hako pediu entrada só pelo link, com o arquivo obtido sozinho. Vale para a biblioteca própria,
+neste computador, com arquivos que o dono autorizou; link de outros sites continua sendo só referência.
 
 ## Referência
 O próprio site Cifras de DUPÊ (`../estilo.css`), aprovado pelo Hako: folheto de cordel, capa amarela,

@@ -25,16 +25,38 @@ Teclado, com o acorde em foco: ← → sílaba, Shift+← → letra, ↑ ↓ ver
 Ctrl/⌘+Z desfaz, Ctrl/⌘+Shift+Z refaz (o histórico vale até recarregar a página).
 
 ## O link não é a música
-O link é só guardado e aberto à parte, no site dele. A página não baixa nem extrai áudio de YouTube ou de outro
-site (a política de segurança, `default-src 'none'`, bloqueia qualquer conexão). O arquivo vem do seletor do
-aparelho, que também alcança pastas de nuvem instaladas nele. Use arquivos que você tem o direito de usar.
+Link de YouTube ou de outro site é só guardado e aberto à parte, no site dele. A página não baixa nem extrai áudio
+de fora (a política de segurança só permite conexão com o próprio endereço, `connect-src 'self'`, e o código só
+usa isso para a biblioteca abaixo). O arquivo vem do seletor do aparelho, que também alcança pastas de nuvem
+instaladas nele, ou da sua biblioteca. Use arquivos que você tem o direito de usar.
+
+## Biblioteca própria: entrada só com o link
+Vale **somente neste computador** (`localhost`, `127.0.0.1`). Você autoriza cada arquivo uma vez:
+
+    node editor/biblioteca-cli.mjs adicionar /caminho/musica.mp3 "Título"   # imprime o link
+    node editor/biblioteca-cli.mjs listar
+    node editor/biblioteca-cli.mjs remover ID
+
+Depois é colar o link em **Link de referência** e **Gerar rascunho**, sem escolher arquivo. A página lê a lista,
+baixa só aquele arquivo para a memória, confere tamanho e SHA-256, analisa e descarta. Nenhum MP3 é criado.
+
+- A biblioteca é a pasta `editor/biblioteca/`, **fora do git**: um atalho para cada original e o `manifesto.json`.
+  Nada é copiado, alterado ou apagado nos originais. Se o original mudar ou sair do lugar, adicione de novo.
+- Só entram na busca os nomes do manifesto, derivados do conteúdo. Link de fora, caminho que sai da pasta, outra
+  porta ou item fora da lista dão erro e nada é baixado.
+- Os endereços impressos supõem o servidor em `http://127.0.0.1:8798/`; para outro, use `ENDERECO=`.
+- Enquanto o servidor local roda, outros programas deste computador também leem essa pasta, e um site malicioso
+  poderia tentar com truque de DNS, que o `http.server` do Python não barra. Ligue o servidor só quando for usar.
+- No GitHub Pages ou em endereço próprio a biblioteca fica desligada: o que estivesse lá seria público.
+- Uma biblioteca **remota** (Drive, nuvem) exigiria um adaptador com a API oficial e a sua autorização. Não foi
+  criado: não há token, escopo OAuth, servidor público nem integração nova.
 
 ## O que acontece com o áudio
 Lido e decodificado em memória (`decodeAudioData`), reduzido a mono 22 050 Hz e analisado num Web Worker.
-Nenhum MP3 é gerado, nada vai para disco, cache, `localStorage` ou IndexedDB, e não há service worker. Ao
+Nenhum MP3 é gerado, a página não grava o áudio em disco, cache, `localStorage` ou IndexedDB, e não há service worker. Ao
 terminar, cancelar ou falhar: o worker é encerrado, o endereço temporário (`blob:`, usado só para ler a duração)
 é liberado e o campo do arquivo é esvaziado. O original não é tocado. Limites do navegador: a memória volta
-quando ele decidir (não há apagamento seguro do SSD a prometer), e uma decodificação já iniciada não tem como
+quando ele decidir (um arquivo grande pode passar por temporários do próprio navegador, e não há apagamento seguro do SSD a prometer), e uma decodificação já iniciada não tem como
 ser interrompida, só descartada. Máximo de 15 minutos e 300 MB.
 
 ## Como a estimativa funciona e quanto vale
@@ -92,7 +114,7 @@ Gera `public/` e `wrangler.jsonc` para um Worker só de arquivos estáticos, **s
 para ele saem). Não publica nada. Falta validar com o `wrangler`.
 
 ## Testar
-    node --test editor/core.test.mjs editor/analise.test.mjs editor/cofre.test.mjs
+    node --test editor/core.test.mjs editor/analise.test.mjs editor/cofre.test.mjs editor/biblioteca.test.mjs
     node editor/e2e.mjs       # Chrome em CDP (padrão http://127.0.0.1:9222); contextos descartáveis
     node editor/safari.mjs    # macOS, "Permitir Automação Remota" ligado no Safari
 
