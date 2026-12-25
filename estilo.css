@@ -39,3 +39,11 @@ li em{font-style:normal;font-weight:700;color:var(--acorde)}
 .seq b{display:inline-block;min-width:4.2rem;color:var(--acorde)}.seq b.d{color:var(--duvida);text-decoration:underline dotted}
 .partilhar{margin-top:2rem;padding:.6rem 1.4rem;font:700 1rem 'Atkinson Hyperlegible',system-ui,sans-serif;color:inherit;background:none;border:3px solid var(--tinta);cursor:pointer}
 footer{border-top:6px solid var(--tinta);max-width:50rem;margin:0 auto;padding:1rem 1rem 3rem;color:var(--fraco)}
+.cifra b:not(:empty),#vista b:not(:empty){cursor:pointer}
+#pop{position:fixed;z-index:9;width:9.5rem;padding:.5rem;background:Canvas;color:CanvasText;border:3px solid currentColor}
+#pop figure{margin:0;text-align:center}#pop figcaption{font-weight:700}#pop svg{width:100%}
+#pop line{stroke:currentColor;stroke-width:1.5}#pop line.pestana{stroke-width:6}#pop circle,#pop rect,#pop text{fill:currentColor;font-size:13px;text-anchor:middle}
+#pop text.dedo{fill:Canvas;font-weight:700;font-size:11px}
+#rolagem{position:fixed;z-index:8;right:.75rem;bottom:.75rem;display:flex;gap:.75rem;align-items:center;padding:.5rem .75rem;background:Canvas;color:CanvasText;border:3px solid currentColor;font-size:.9rem}
+#rolagem button{font:700 1rem system-ui,sans-serif;min-width:5rem;padding:.4rem .8rem;cursor:pointer}
+#rolagem input{width:6rem;vertical-align:middle}
