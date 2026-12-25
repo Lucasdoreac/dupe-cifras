@@ -146,7 +146,8 @@ Medido só com material sintético (25/12/2026):
   travessia, atalho, FIFO, conteúdo trocado, limite). Dois defeitos plantados (não conferir Host/Origin; não conferir
   o hash) foram pegos.
 - Mac, Chrome sem tela contra o `servidor.mjs`: cifrador 73/73, catálogo 48/48 e biblioteca 16/16, incluindo um
-  pedido real de outra origem, recusado. Os demais casos não mudaram; a rodada completa fica com a CI do PR.
+  pedido real de outra origem, recusado.
+- CI em `ed2d492`: 37/37 unitários e 208/208 no navegador, numa rodada única.
 - Com a CPU 20x mais lenta (antes da biblioteca), os casos passaram separados. O navegador sem tela do Mac era
   encerrado por algo de fora do teste (morreu também parado, aos 32 s).
 - Privacidade no endereço dividido: nada legível, nem senha, chave ou áudio no armazenamento; senha errada e
