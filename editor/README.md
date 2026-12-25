@@ -104,7 +104,9 @@ Medido no Mac (Chrome e Safari 27.3), só com material sintético:
   vídeo sem som, longo demais, cancelamento, tempo limite; nada de áudio persistido.
 - Falhas intermitentes já explicadas: aba coberta não recebe toque (emula foco); a janela do teste roubava o foco
   e recebia teclas de quem usava o computador (hipótese: apareceram letras que o teste não digita; agora abre sem
-  foco); ponto de clique calculado antes de a página parar de se mexer (hipótese; agora espera parar).
+  foco); ponto de clique calculado antes de a página parar de se mexer (hipótese; agora espera parar). No CI, um
+  toque logo depois de um arrasto não virou clique; com o dedo parando antes de soltar, o CI passou duas vezes
+  (hipótese: a deslizada com inércia consumia o toque).
 
 ## Limites
 - Falta testar com música real, em celular de verdade, no Firefox e com leitor de tela.
