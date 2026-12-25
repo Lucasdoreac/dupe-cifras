@@ -5,12 +5,14 @@ import http from 'node:http';
 import { readFile, writeFile, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, extname } from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const RAIZ = fileURLToPath(new URL('.', import.meta.url));
 const TIPOS = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 const servidor = http.createServer(async (req, res) => {
   const nome = new URL(req.url, 'http://x').pathname.slice(1) || 'index.html';
+  if (nome === 'outra/pagina') return res.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><link rel="icon" href="data:,"><title>outra</title>');
   try {
     if (nome.includes('/') || nome.includes('..')) throw 0;
     const corpo = await readFile(join(RAIZ, nome));
@@ -19,6 +21,10 @@ const servidor = http.createServer(async (req, res) => {
 });
 await new Promise(r => servidor.listen(0, '127.0.0.1', r));
 const URL_APP = `http://127.0.0.1:${servidor.address().port}/`;
+const outro = http.createServer(servidor.listeners('request')[0]);
+await new Promise(r => outro.listen(0, '127.0.0.1', r));
+const URL_OUTRA_ORIGEM = `http://127.0.0.1:${outro.address().port}/`;
+const simulados = new Map();  // https://... respondidos aqui dentro, sem rede
 const TMP = await mkdtemp(join(tmpdir(), 'cifras-e2e-'));
 
 const { webSocketDebuggerUrl } = await (await fetch('http://127.0.0.1:9222/json/version')).json();
@@ -30,6 +36,7 @@ let respostaDialogo = true;
 ws.onmessage = e => {
   const m = JSON.parse(e.data);
   if (m.id) { const [ok, falha] = esperando.get(m.id); m.error ? falha(new Error(m.error.message)) : ok(m.result); return; }
+  if (m.method === 'Fetch.requestPaused') responder(m.params, m.sessionId);
   if (m.method === 'Network.requestWillBeSent') pedidos.push(m.params.request.url);
   if (m.method === 'Runtime.exceptionThrown') erros.push(m.params.exceptionDetails.exception?.description);
   if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') erros.push(m.params.entry.text);
@@ -39,6 +46,17 @@ const cdp = (method, params = {}, s = sessao) => new Promise((ok, falha) => {
   esperando.set(++id, [ok, falha]);
   ws.send(JSON.stringify({ id, method, params, sessionId: s ?? undefined }));
 });
+
+async function responder({ requestId, request }, s) {
+  const u = new URL(request.url), site = simulados.get(u.origin);
+  const nome = u.pathname.split('/').pop() || 'index.html';
+  let corpo = null;
+  try { corpo = await readFile(join(site.pasta, nome)); } catch {}
+  await cdp('Fetch.fulfillRequest', {
+    requestId, responseCode: corpo ? 200 : 404, body: (corpo ?? Buffer.from('')).toString('base64'),
+    responseHeaders: [{ name: 'content-type', value: `${TIPOS[extname(nome)] ?? 'text/plain'}; charset=utf-8` }, ...(site?.cabecalhos ?? [])],
+  }, s);
+}
 
 const { browserContextId } = await cdp('Target.createBrowserContext', { disposeOnDetach: true });
 let falhas = 0, total = 0;
@@ -91,7 +109,7 @@ const desalinhados = () => ev(`(()=>{const m=(()=>{const b=JSON.parse(localStora
   return m.linhas.flatMap(l=>l.acordes).filter(c=>{const b=document.querySelector('[data-acorde="'+c.id+'"]');const u=b.closest('.unidade'),s=u.querySelector('.silaba');
   return Number(s.dataset.pos)!==c.pos||Math.abs(u.getBoundingClientRect().left-s.getBoundingClientRect().left)>1||s.getBoundingClientRect().top<b.getBoundingClientRect().bottom-1}).map(c=>c.acorde)})()`);
 
-async function novaAba(largura, antes) {
+async function novaAba(largura, antes, url = URL_APP) {
   const { targetId } = await cdp('Target.createTarget', { url: 'about:blank', browserContextId }, null);
   ({ sessionId: sessao } = await cdp('Target.attachToTarget', { targetId, flatten: true }, null));
   for (const d of ['Page', 'Runtime', 'Network', 'Log', 'DOM']) await cdp(`${d}.enable`);
@@ -100,7 +118,8 @@ async function novaAba(largura, antes) {
   await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: largura < 600 ? 'dark' : 'light' }] });
   if (antes) await cdp('Page.addScriptToEvaluateOnNewDocument', { source: antes });
   await cdp('Page.bringToFront');
-  await cdp('Page.navigate', { url: URL_APP });
+  if (url.startsWith('https:')) await cdp('Fetch.enable', { patterns: [{ urlPattern: 'https://*' }] });
+  await cdp('Page.navigate', { url });
   await pausa(700);
   return targetId;
 }
@@ -116,6 +135,9 @@ try {
     await ev('localStorage.clear()');
     await recarregar();
     const apontar = largura < 600 ? tocar : clicar;
+
+    conferir('padrão é não gravar', await ev(`document.querySelector('[name=nivel]:checked').value==='memoria' && localStorage.length===0`));
+    await apontar('[name=nivel][value=tudo]');
 
     await apontar('#nova');
     await digitar('#titulo', 'Exercício de Janela');
@@ -209,36 +231,149 @@ try {
     conferir('arquivo quebrado dá erro legível', await ev(`/JSON válido/.test(document.querySelector('#alerta').textContent)`));
 
     await apontar('#lista button');
-    const foto = await cdp('Page.captureScreenshot', { captureBeyondViewport: true });
-    await writeFile(join(tmpdir(), `cifras-editor-${largura}.png`), Buffer.from(foto.data, 'base64'));
+    if (process.env.CAPTURAS) {
+      const foto = await cdp('Page.captureScreenshot', { captureBeyondViewport: true });
+      await writeFile(join(process.env.CAPTURAS, `cifras-editor-${largura}.png`), Buffer.from(foto.data, 'base64'));
+    }
     for (const nome of await readdir(TMP)) await rm(join(TMP, nome));
     await fechar(alvo);
   }
 
+  const SEGREDO = 'frase inventada reservada';
+  const criar = async () => {
+    await clicar('#nova');
+    await digitar('#titulo', 'Ensaio Reservado');
+    await digitar('#texto', `[C]${SEGREDO}`);
+    await clicar('#aplicar');
+    await digitar('#termo', 'ensaio', true);
+    await digitar('#termo', 'ENSAIO', true);
+  };
+  const guardado = () => ev(`localStorage.getItem('cifras-local:v1')`);
+  const resumo = () => ev(`({nivel:document.querySelector('[name=nivel]:checked').value,cifras:document.querySelectorAll('#lista li').length,consultas:[...document.querySelectorAll('#consultas button')].map(b=>b.textContent)})`);
+  const importar = async nome => {
+    const { root } = await cdp('DOM.getDocument');
+    const { nodeId } = await cdp('DOM.querySelector', { nodeId: root.nodeId, selector: '#importar' });
+    await cdp('DOM.setFileInputFiles', { nodeId, files: [join(TMP, nome)] });
+    await pausa(600);
+  };
+  const marcado = v => clicar(`[name=nivel][value=${v}]`);
+
+  console.log('\n== privacidade');
+  let alvo = await novaAba(1280);
+  await ev(`localStorage.clear(); localStorage.setItem('de-outra-pagina','fica')`);
+  await recarregar();
+  await criar();
+  conferir('modo memória não grava nada', await ev(`localStorage.length===1`));
+  conferir('histórico não repete consulta', (await resumo()).consultas.join() === 'ENSAIO', await resumo());
+  await recarregar();
+  conferir('modo memória: recarregar esquece', (await resumo()).cifras === 0, await resumo());
+  await criar();
+  await marcado('metadados');
+  conferir('catálogo salvo não contém a letra', (await guardado()).includes('Ensaio Reservado') && !(await guardado()).includes(SEGREDO), await guardado());
+  await recarregar();
+  let r = await resumo();
+  conferir('catálogo e consulta voltam', r.nivel === 'metadados' && r.cifras === 1 && r.consultas.length === 1, r);
+  await clicar('#apagar-dados');
+  conferir('apagar remove só as chaves desta página', await ev(`localStorage.length===1 && localStorage.getItem('de-outra-pagina')==='fica'`));
+  await criar();
+  await marcado('tudo');
+  const completo = JSON.parse(await guardado());
+  conferir('salvar tudo inclui a letra', JSON.stringify(completo).includes(SEGREDO));
+  await clicar('#exportar-tudo');
+  await pausa(600);
+  await clicar('#apagar-dados');
+  r = await resumo();
+  conferir('apagar limpa tela e navegador', r.nivel === 'memoria' && !r.cifras && !r.consultas.length && (await guardado()) === null, r);
+  await importar('cifras.json');
+  await marcado('tudo');
+  const volta = JSON.parse(await guardado());
+  conferir('restaurar a cópia devolve cifras e consultas iguais', JSON.stringify([volta.musicas, volta.consultas]) === JSON.stringify([completo.musicas, completo.consultas]), [volta.consultas, completo.consultas]);
+  respostaDialogo = false;
+  await marcado('memoria');
+  conferir('recusar a confirmação mantém o que estava salvo', (await guardado()) !== null && (await resumo()).nivel === 'tudo');
+  respostaDialogo = true;
+
+  const primeira = { alvo, sessao };
+  const segunda = await novaAba(1280);
+  const sessao2 = sessao;
+  sessao = primeira.sessao;
+  await marcado('memoria');
+  conferir('voltar para memória apaga o salvo e mantém a tela', (await guardado()) === null && (await resumo()).cifras === 1);
+  sessao = sessao2;
+  await pausa(300);
+  await digitar('#termo', 'depois', true);
+  conferir('outra aba para de gravar depois do apagamento', (await guardado()) === null && (await resumo()).nivel === 'memoria', await resumo());
+  await fechar(segunda);
+  sessao = primeira.sessao;
+
+  console.log('\n== isolamento entre endereços');
+  await marcado('tudo');
+  await cdp('Page.navigate', { url: URL_APP + 'outra/pagina' });
+  await pausa(500);
+  conferir('risco confirmado: outra página do MESMO endereço lê o que foi salvo', (await guardado())?.includes(SEGREDO));
+  await cdp('Page.navigate', { url: URL_OUTRA_ORIGEM });
+  await pausa(700);
+  conferir('endereço diferente (outra porta) não enxerga', await ev(`localStorage.length===0`) && (await resumo()).cifras === 0);
+  await cdp('Page.navigate', { url: URL_APP });
+  await pausa(700);
+  await clicar('#apagar-dados');
+  await fechar(alvo);
+
+  const GH = 'https://exemplo-inventado.github.io';
+  simulados.set(GH, { pasta: RAIZ });
+  alvo = await novaAba(390, `localStorage.setItem('cifras-local:v1', JSON.stringify({nivel:'tudo',musicas:[{titulo:'Plantada',linhas:[]}],consultas:[]}))`, `${GH}/dupe-cifras/editor/`);
+  conferir('github.io: salvar desligado e nada é lido', await ev(`[...document.querySelectorAll('[name=nivel]')].map(r=>r.disabled).join()==='false,true,true' && !document.querySelector('#lista li') && /desligado/.test(document.querySelector('#privacidade-nota').textContent)`));
+  const antesGh = await guardado();
+  await tocar('#nova');
+  conferir('github.io: nada é gravado', (await guardado()) === antesGh);
+  const t = await semTransbordo();
+  conferir('aviso cabe em 390 px', t.sobra <= 0, t);
+  await fechar(alvo);
+
+  const DEDICADA = 'https://cifras.exemplo.invalid';
+  const pacote = join(TMP, 'pacote');
+  execFileSync(process.execPath, [join(RAIZ, 'pacote.mjs'), DEDICADA, pacote]);
+  const csp = /Content-Security-Policy: (.*)/.exec(await readFile(join(pacote, 'public', '_headers'), 'utf8'))[1];
+  simulados.set(DEDICADA, { pasta: join(pacote, 'public'), cabecalhos: [{ name: 'content-security-policy', value: csp }] });
+  alvo = await novaAba(1280, undefined, `${DEDICADA}/`);
+  await criar();
+  await marcado('tudo');
+  await recarregar();
+  r = await resumo();
+  conferir('pacote em endereço exclusivo salva e reabre', r.nivel === 'tudo' && r.cifras === 1, r);
+  await fechar(alvo);
+  let recusou = false;
+  try { execFileSync(process.execPath, [join(RAIZ, 'pacote.mjs'), GH, join(TMP, 'nao')], { stdio: 'pipe' }); } catch { recusou = true; }
+  conferir('pacote recusa github.io', recusou);
+
   console.log('\n== falhas de armazenamento');
-  let alvo = await novaAba(1280, `Storage.prototype.getItem = Storage.prototype.setItem = () => { throw new DOMException('bloqueado', 'SecurityError') }`);
+  alvo = await novaAba(1280, `Storage.prototype.getItem = Storage.prototype.setItem = () => { throw new DOMException('bloqueado', 'SecurityError') }`);
   await clicar('#nova');
   await digitar('#titulo', 'Sem gaveta');
-  conferir('sem armazenamento: avisa e continua editando', await ev(`/bloqueou/.test(document.querySelector('#alerta').textContent) && document.querySelector('#lista').textContent.includes('Sem gaveta')`));
+  conferir('sem armazenamento: avisa, desliga a opção e continua editando', await ev(`/bloqueou/.test(document.querySelector('#alerta').textContent) && document.querySelector('[value=tudo]').disabled && document.querySelector('#lista').textContent.includes('Sem gaveta')`));
   await fechar(alvo);
   alvo = await novaAba(1280, `Storage.prototype.setItem = () => { throw new DOMException('cheio', 'QuotaExceededError') }`);
   await clicar('#nova');
-  conferir('armazenamento cheio: erro legível', await ev(`/Não foi possível salvar/.test(document.querySelector('#alerta').textContent)`));
+  await marcado('tudo');
+  conferir('armazenamento cheio: erro legível e volta para memória', await ev(`/Não foi possível salvar/.test(document.querySelector('#alerta').textContent) && document.querySelector('[name=nivel]:checked').value==='memoria'`));
   await fechar(alvo);
   alvo = await novaAba(1280);
   await ev(`localStorage.setItem('cifras-local:v1','{quebrado')`);
   await recarregar();
-  conferir('acervo ilegível é preservado, não apagado', await ev(`Object.keys(localStorage).some(k=>k.startsWith('cifras-local:v1:ilegivel-') && localStorage[k]==='{quebrado')`));
-  await ev('localStorage.clear()');
+  await clicar('#nova');
+  conferir('salvo ilegível: avisa e não altera', (await guardado()) === '{quebrado' && await ev(`/ilegível/.test(document.querySelector('#alerta').textContent)`));
+  await clicar('#apagar-dados');
+  conferir('e pode ser descartado pela pessoa', (await guardado()) === null);
   await fechar(alvo);
 
-  const externos = pedidos.filter(u => !u.startsWith(URL_APP) && !u.startsWith('blob:') && !u.startsWith('data:') && u !== 'about:blank');
+  const externos = pedidos.filter(u => !u.startsWith(URL_APP) && !u.startsWith(URL_OUTRA_ORIGEM) && ![...simulados.keys()].some(o => u.startsWith(o)) && !u.startsWith('blob:') && !u.startsWith('data:') && u !== 'about:blank');
   conferir('nenhum pedido para fora', !externos.length, externos);
   conferir('nenhum erro no console', !erros.length, erros);
 } finally {
   await cdp('Target.disposeBrowserContext', { browserContextId }, null);
   ws.close();
   servidor.close();
+  outro.close();
   await rm(TMP, { recursive: true, force: true });
 }
 console.log(`\n${total - falhas}/${total} verificações passaram`);

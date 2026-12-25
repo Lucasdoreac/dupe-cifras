@@ -4,40 +4,99 @@ import * as C from './core.js';
 const $ = s => document.querySelector(s);
 const CHAVE = 'cifras-local:v1';
 
-/* ---------- armazenamento ---------- */
+/* ---------- armazenamento: por escolha da pessoa ---------- */
 let banco = { musicas: [], consultas: [], aberta: '', termo: '' };
-let podeGravar = true;
+let nivel = 'memoria';          // 'memoria' | 'metadados' | 'tudo'
+let sujo = false;               // há trabalho que sumiria ao fechar
+let bloqueado = false, ilegivel = false;
+const permitido = C.podeGravarEm(location.href, document.querySelector('meta[name="origem-dedicada"]')?.content);
 
 const avisar = mensagem => { $('#alerta').textContent = mensagem; $('#alerta').hidden = !mensagem; };
+const lerGravado = () => { try { return localStorage.getItem(CHAVE); } catch { bloqueado = true; return null; } };
+const temGravado = () => lerGravado() !== null;
+
+/** Remove só as chaves desta página; o resto do armazenamento da origem não é tocado. */
+function apagarGravado() {
+  try {
+    for (const k of Object.keys(localStorage)) if (k === CHAVE || k.startsWith(`${CHAVE}:`)) localStorage.removeItem(k);
+    ilegivel = false;
+    return true;
+  } catch { avisar('Não foi possível apagar. Limpe os dados deste site nas opções do navegador.'); return false; }
+}
 
 function carregar() {
-  let bruto = null;
-  try { bruto = localStorage.getItem(CHAVE); } catch {
-    podeGravar = false;
-    avisar('Este navegador bloqueou o armazenamento. Dá para editar, mas exporte antes de fechar.');
-    return;
-  }
-  if (!bruto) return;
+  const bruto = lerGravado();
+  if (bloqueado) { avisar('Este navegador bloqueou o armazenamento. Dá para editar, mas exporte antes de fechar.'); return; }
+  if (!permitido || bruto === null) return;  // em endereço dividido, nada é lido
   try {
     const o = JSON.parse(bruto);
     const { musicas, consultas } = C.lerJSON(bruto);
     banco = { musicas, consultas, aberta: String(o.aberta ?? ''), termo: String(o.termo ?? '') };
+    nivel = o.nivel === 'metadados' ? 'metadados' : 'tudo';
+    ilegivel = false;
   } catch {
-    // Não sobrescrever o que não se conseguiu ler.
-    try { localStorage.setItem(`${CHAVE}:ilegivel-${Date.now()}`, bruto); } catch { podeGravar = false; }
-    avisar('O acervo guardado está ilegível. Uma cópia dele foi preservada no navegador e um acervo vazio foi aberto.');
+    ilegivel = true;
+    avisar('O que estava salvo está ilegível e não foi alterado. Use "Apagar meus dados" para descartar.');
   }
 }
 
+/** Grava conforme a escolha. Devolve false quando o navegador recusa. */
 function gravar() {
-  if (!podeGravar) return;
+  if (nivel === 'memoria') return true;
+  const musicas = nivel === 'metadados' ? C.soCatalogo(banco.musicas) : banco.musicas;
   try {
-    localStorage.setItem(CHAVE, JSON.stringify({ formato: 'cifras-local', versao: 1, ...banco }));
+    localStorage.setItem(CHAVE, JSON.stringify({ formato: 'cifras-local', versao: 1, nivel, ...banco, musicas }));
     avisar('');
+    return true;
   } catch {
-    avisar('Não foi possível salvar (armazenamento cheio ou bloqueado). Exporte o acervo para não perder o trabalho.');
+    avisar('Não foi possível salvar (armazenamento cheio ou bloqueado). Exporte uma cópia para não perder o trabalho.');
+    return false;
   }
 }
+
+function mostrarPrivacidade() {
+  for (const r of document.querySelectorAll('[name="nivel"]')) {
+    r.checked = r.value === nivel;
+    r.disabled = r.value !== 'memoria' && (!permitido || bloqueado);
+  }
+  $('#privacidade-nota').textContent = bloqueado ? 'O navegador não deixa esta página salvar.'
+    : !permitido ? `Salvar está desligado: ${location.host} pode ser dividido com outras páginas, que leriam seus dados. Exporte uma cópia para guardar.`
+    : `O que for salvo fica sem criptografia neste navegador. Quem usa este perfil, extensões e qualquer página aberta em ${location.origin} conseguem ler.`;
+}
+
+function escolherNivel(novo) {
+  const antes = nivel;
+  const perguntas = [
+    ilegivel && novo !== 'memoria' && 'Há dados salvos ilegíveis. Substituir pelos da tela?',
+    novo === 'memoria' && antes !== 'memoria' && 'Apagar o que está salvo neste navegador? O que está na tela continua até fechar a aba.',
+    novo === 'metadados' && antes === 'tudo' && 'Apagar do navegador a letra e os acordes salvos, deixando só o catálogo e as consultas?',
+  ].filter(Boolean);
+  if (perguntas.every(p => confirm(p))) {
+    nivel = novo;
+    if (novo === 'memoria') { if (antes !== 'memoria' && !apagarGravado()) nivel = antes; sujo = banco.musicas.length > 0; }
+    else if (gravar()) ilegivel = false;
+    else nivel = antes;
+  }
+  mostrarPrivacidade();
+}
+
+function apagarTudo() {
+  if (!confirm('Apagar as cifras e consultas desta página, na tela e no navegador? Exporte antes se quiser guardar.')) return;
+  if (!apagarGravado()) return;
+  banco = { musicas: [], consultas: [], aberta: '', termo: '' };
+  nivel = 'memoria';
+  sujo = false;
+  passado.clear();
+  futuro.clear();
+  selecionado = '';
+  for (const f of document.querySelectorAll('#busca, #dados')) f.reset();
+  $('#texto').value = $('#acorde').value = '';
+  avisar('');
+  desenhar();
+  mostrarPrivacidade();
+}
+
+addEventListener('beforeunload', e => { if (sujo && nivel !== 'tudo') e.preventDefault(); });
 
 /* ---------- estado do editor ---------- */
 let selecionado = '';  // id do acorde
@@ -53,6 +112,7 @@ function mudar(funcao) {
   if (pilha(passado, m.id).length > 200) passado.get(m.id).shift();
   futuro.set(m.id, []);
   m.atualizado = new Date().toISOString();
+  sujo = true;
   gravar();
   desenhar();
 }
@@ -248,12 +308,13 @@ $('#consultas').addEventListener('click', e => {
   $('#termo').value = banco.termo = t;
   registrar();
 });
-$('#limpar-consultas').addEventListener('click', () => { banco.consultas = []; gravar(); desenharLista(); });
+$('#limpar-consultas').addEventListener('click', () => { banco.consultas = []; banco.termo = $('#termo').value = ''; clearTimeout(registrar.espera); gravar(); desenharLista(); });
 $('#lista').addEventListener('click', e => { const id = e.target.closest('[data-musica]')?.dataset.musica; if (id) abrir(id); });
 
 $('#nova').addEventListener('click', () => {
   const m = C.novaMusica();
   banco.musicas.push(m);
+  sujo = true;
   abrir(m.id);
   $('#texto-caixa').open = true;
   $('#titulo').focus();
@@ -386,6 +447,8 @@ $('#excluir').addEventListener('click', () => {
   const m = atual();
   if (!confirm(`Excluir "${m.titulo || 'Sem título'}" deste navegador?`)) return;
   banco.musicas = banco.musicas.filter(x => x !== m);
+  passado.delete(m.id);
+  futuro.delete(m.id);
   abrir('');
 });
 
@@ -396,7 +459,10 @@ function baixar(nome, conteudo, tipo) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 const nomeArquivo = m => C.normalizar(m.titulo || 'cifra').replace(/[ #+]+/g, '-').slice(0, 60) || 'cifra';
-$('#exportar-tudo').addEventListener('click', () => baixar('cifras.json', C.escreverJSON(banco.musicas, banco.consultas), 'application/json'));
+$('#exportar-tudo').addEventListener('click', () => { baixar('cifras.json', C.escreverJSON(banco.musicas, banco.consultas), 'application/json'); sujo = false; });
+$('#exportar-catalogo').addEventListener('click', () => baixar('catalogo.json', C.escreverJSON(C.soCatalogo(banco.musicas), banco.consultas), 'application/json'));
+$('#apagar-dados').addEventListener('click', apagarTudo);
+for (const r of document.querySelectorAll('[name="nivel"]')) r.addEventListener('change', () => escolherNivel(r.value));
 $('#exportar-json').addEventListener('click', () => baixar(`${nomeArquivo(atual())}.json`, C.escreverJSON([atual()]), 'application/json'));
 $('#exportar-cho').addEventListener('click', () => baixar(`${nomeArquivo(atual())}.cho`, C.escreverChordPro(atual()), 'text/plain'));
 
@@ -423,17 +489,28 @@ $('#importar').addEventListener('change', async e => {
       trocadas++;
     }
     banco.musicas = r.acervo;
+    if (r.adicionadas + r.restauradas + trocadas) sujo = true;
     for (const c of lido.consultas.slice().reverse()) banco.consultas = C.registrarConsulta(banco.consultas, c.termo, c.quando);
     gravar();
     desenhar();
-    $('#contagem').textContent = `Importação: ${r.adicionadas} nova(s), ${r.repetidas} igual(is) ignorada(s), ${trocadas} substituída(s), ${r.conflitos.length - trocadas} mantida(s).`;
+    $('#contagem').textContent = `Importação: ${r.adicionadas} nova(s), ${r.restauradas} completada(s), ${r.repetidas} igual(is) ignorada(s), ${trocadas} substituída(s), ${r.conflitos.length - trocadas} mantida(s).`;
   } catch (erro) {
     avisar(`Não deu para importar: ${erro.message}`);
   }
 });
 
-addEventListener('storage', e => { if (e.key === CHAVE) { carregar(); desenhar(); } });
+addEventListener('storage', e => {
+  if (nivel === 'memoria' || (e.key !== null && e.key !== CHAVE)) return;
+  if (temGravado()) carregar();
+  else {
+    nivel = 'memoria';
+    avisar('Os dados salvos foram apagados em outra aba. Nada mais será gravado até você escolher de novo.');
+  }
+  desenhar();
+  mostrarPrivacidade();
+});
 
 carregar();
 $('#termo').value = banco.termo;
 desenhar();
+mostrarPrivacidade();

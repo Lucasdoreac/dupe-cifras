@@ -5,7 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
+<!-- Preencher só quando a página tiver um endereço exclusivo (ver pacote.mjs). -->
+<meta name="origem-dedicada" content="">
 <title>Meu buscador de cifras</title>
+<link rel="icon" href="data:,">
 <meta name="description" content="Editor e buscador de cifras que guarda tudo só neste navegador.">
 <link rel="stylesheet" href="editor.css">
 <script type="module" src="app.js"></script>
@@ -13,11 +16,19 @@
 <body>
 <header>
   <h1>Meu buscador de cifras</h1>
-  <p>Você escreve, ele guarda só neste navegador. Nada é baixado de outros sites nem enviado.</p>
+  <p>Você escreve; nada é baixado nem enviado. Só fica salvo se você mandar.</p>
 </header>
 <p id="alerta" role="alert" hidden></p>
 <main>
   <section id="acervo" aria-labelledby="t-acervo">
+    <fieldset id="privacidade">
+      <legend>Onde seus dados ficam</legend>
+      <label class="opcao"><input type="radio" name="nivel" value="memoria" checked> Só nesta aba: fechou, sumiu</label>
+      <label class="opcao"><input type="radio" name="nivel" value="metadados"> Salvar neste navegador só o catálogo (título, artista, versão, link) e as consultas</label>
+      <label class="opcao"><input type="radio" name="nivel" value="tudo"> Salvar neste navegador tudo, inclusive letra e acordes</label>
+      <p id="privacidade-nota"></p>
+      <button type="button" id="apagar-dados">Apagar meus dados</button>
+    </fieldset>
     <h2 id="t-acervo">Buscar</h2>
     <form id="busca" role="search">
       <label class="largo">Título, artista, trecho ou acorde <input type="search" id="termo" autocomplete="off"></label>
@@ -36,8 +47,9 @@
     </details>
     <div class="acoes">
       <button type="button" id="nova">Nova cifra</button>
-      <label class="arquivo">Importar arquivo <input type="file" id="importar" accept=".json,.cho,.chordpro,.pro,.txt,application/json,text/plain"></label>
-      <button type="button" id="exportar-tudo">Exportar tudo (JSON)</button>
+      <label class="arquivo">Importar ou restaurar <input type="file" id="importar" accept=".json,.cho,.chordpro,.pro,.txt,application/json,text/plain"></label>
+      <button type="button" id="exportar-tudo">Exportar cópia completa</button>
+      <button type="button" id="exportar-catalogo">Exportar só o catálogo</button>
     </div>
   </section>
 

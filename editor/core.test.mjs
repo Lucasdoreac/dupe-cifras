@@ -104,3 +104,23 @@ test('link externo só aceita http e https', () => {
   assert.equal(C.linkSeguro('javascript:alert(1)'), '');
   assert.equal(C.linkSeguro('https://example.com/a'), 'https://example.com/a');
 });
+
+test('só grava neste computador ou em origem declarada exclusiva', () => {
+  assert.ok(C.podeGravarEm('http://127.0.0.1:8798/'));
+  assert.ok(C.podeGravarEm('https://cifras.exemplo.dev/', 'https://cifras.exemplo.dev'));
+  assert.ok(!C.podeGravarEm('https://cifras.exemplo.dev/'));
+  assert.ok(!C.podeGravarEm('https://cifras.exemplo.dev/', 'https://outro.exemplo.dev'));
+  assert.ok(!C.podeGravarEm('http://cifras.exemplo.dev/', 'http://cifras.exemplo.dev'));
+  assert.ok(!C.podeGravarEm('https://alguem.github.io/x/', 'https://alguem.github.io'));
+});
+
+test('catálogo não leva letra; a cópia completa o preenche sem duplicar', () => {
+  const m = C.lerChordPro('{title: Ensaio}\n[C]segredo inventado');
+  const [c] = C.soCatalogo([m]);
+  assert.ok(!C.escreverJSON([c]).includes('segredo'));
+  assert.equal(m.linhas.length, 1);
+  const r = C.juntar([c], [m]);
+  assert.deepEqual([r.acervo.length, r.restauradas, r.conflitos.length], [1, 1, 0]);
+  assert.equal(r.acervo[0].linhas.length, 1);
+  assert.equal(C.juntar(r.acervo, [c]).repetidas, 1);
+});

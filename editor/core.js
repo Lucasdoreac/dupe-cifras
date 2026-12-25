@@ -225,16 +225,21 @@ export const mesmoConteudo = (a, b) => conteudo(a) === conteudo(b);
 /** Junta músicas importadas sem duplicar. Conflito (mesma identidade, conteúdo diferente) fica para a pessoa decidir. */
 export function juntar(acervo, novas) {
   const saida = [...acervo], conflitos = [];
-  let adicionadas = 0, repetidas = 0;
+  let adicionadas = 0, repetidas = 0, restauradas = 0;
   for (const m of novas) {
-    const igual = saida.find(x => chave(x) === chave(m));
-    if (!igual) {
+    const k = saida.findIndex(x => chave(x) === chave(m));
+    const igual = saida[k];
+    if (k >= 0 && !igual.linhas.length && m.linhas.length) {  // catálogo sem letra: a cópia completa o preenche
+      saida[k] = { ...m, id: igual.id };
+      restauradas++;
+    } else if (k >= 0 && !m.linhas.length && igual.link === m.link) repetidas++;
+    else if (!igual) {
       saida.push(saida.some(x => x.id === m.id) ? { ...m, id: novoId() } : m);
       adicionadas++;
     } else if (mesmoConteudo(igual, m)) repetidas++;
     else conflitos.push({ atual: igual, nova: m });
   }
-  return { acervo: saida, adicionadas, repetidas, conflitos };
+  return { acervo: saida, adicionadas, repetidas, restauradas, conflitos };
 }
 
 export const pendentes = m => m.linhas.reduce((n, l) => n + l.acordes.filter(c => !c.conferida).length, 0);
@@ -257,3 +262,18 @@ export function registrarConsulta(consultas, termo, quando = new Date().toISOStr
 }
 
 export const linkSeguro = s => { try { const u = new URL(s); return ['http:', 'https:'].includes(u.protocol) ? u.href : ''; } catch { return ''; } };
+
+/* ---------- privacidade ---------- */
+/**
+ * Pode gravar no navegador? O armazenamento é separado por origem (protocolo, máquina e porta), nunca por pasta
+ * nem pelo nome da chave. Só vale neste computador ou numa origem que quem publicou declarou ser só desta página.
+ */
+export function podeGravarEm(endereco, origemDedicada = '') {
+  const u = new URL(endereco);
+  if (['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname)) return true;
+  if (u.hostname === 'github.io' || u.hostname.endsWith('.github.io')) return false;  // dividido entre os projetos da conta
+  return u.protocol === 'https:' && origemDedicada === u.origin;
+}
+
+/** Catálogo: identificação da música, sem a letra e sem os acordes. */
+export const soCatalogo = musicas => musicas.map(m => ({ ...m, linhas: [] }));
