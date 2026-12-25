@@ -1,0 +1,15 @@
+name: Testes do editor
+on:
+  pull_request:
+    paths: ['editor/**', '.github/workflows/editor.yml']
+permissions:
+  contents: read
+jobs:
+  unitarios:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --test editor/core.test.mjs

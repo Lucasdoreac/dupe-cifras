@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Meu buscador de cifras</title>
+<meta name="description" content="Editor e buscador de cifras que guarda tudo só neste navegador.">
+<link rel="stylesheet" href="editor.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header>
+  <h1>Meu buscador de cifras</h1>
+  <p>Você escreve, ele guarda só neste navegador. Nada é baixado de outros sites nem enviado.</p>
+</header>
+<p id="alerta" role="alert" hidden></p>
+<main>
+  <section id="acervo" aria-labelledby="t-acervo">
+    <h2 id="t-acervo">Buscar</h2>
+    <form id="busca" role="search">
+      <label class="largo">Título, artista, trecho ou acorde <input type="search" id="termo" autocomplete="off"></label>
+      <label>Artista <select id="filtro-artista"></select></label>
+      <label>Conferência <select id="filtro-estado">
+        <option value="">Todas</option><option value="pendente">Com sugestões</option><option value="conferida">Tudo conferido</option>
+      </select></label>
+    </form>
+    <p id="contagem" role="status"></p>
+    <ul id="lista"></ul>
+    <p id="externo" hidden><a id="externo-link" target="_blank" rel="noopener noreferrer">Procurar no YouTube</a> (abre o site oficial; nada é copiado para cá)</p>
+    <details id="historico">
+      <summary>Consultas anteriores</summary>
+      <ul id="consultas"></ul>
+      <button type="button" id="limpar-consultas">Apagar consultas</button>
+    </details>
+    <div class="acoes">
+      <button type="button" id="nova">Nova cifra</button>
+      <label class="arquivo">Importar arquivo <input type="file" id="importar" accept=".json,.cho,.chordpro,.pro,.txt,application/json,text/plain"></label>
+      <button type="button" id="exportar-tudo">Exportar tudo (JSON)</button>
+    </div>
+  </section>
+
+  <section id="editor" aria-labelledby="t-editor" hidden>
+    <h2 id="t-editor">Cifra</h2>
+    <form id="dados">
+      <label>Título <input id="titulo" required autocomplete="off"></label>
+      <label>Artista <input id="artista" autocomplete="off"></label>
+      <label>Versão <input id="versao" autocomplete="off"></label>
+      <label>Link oficial <input id="link" type="url" inputmode="url" autocomplete="off" placeholder="https://"></label>
+    </form>
+    <p><a id="abrir-link" target="_blank" rel="noopener noreferrer" hidden>Abrir link oficial</a></p>
+    <details id="texto-caixa">
+      <summary>Texto (uma linha por verso; aceita [C] no meio)</summary>
+      <label class="largo">Texto da cifra <textarea id="texto" rows="8" spellcheck="false"></textarea></label>
+      <button type="button" id="aplicar">Aplicar texto</button>
+    </details>
+    <div class="barra" role="toolbar" aria-label="Ferramentas da cifra">
+      <label>Acorde <input id="acorde" autocomplete="off" autocapitalize="characters" size="6" maxlength="30"></label>
+      <button type="button" id="desfazer">Desfazer</button>
+      <button type="button" id="refazer">Refazer</button>
+      <button type="button" id="descer" aria-label="Descer meio tom">−½ tom</button>
+      <button type="button" id="subir" aria-label="Subir meio tom">+½ tom</button>
+    </div>
+    <p id="dica" role="status"></p>
+    <div id="selecao" hidden>
+      <span id="selecao-nome"></span>
+      <button type="button" data-mover="-silaba">← sílaba</button>
+      <button type="button" data-mover="silaba">sílaba →</button>
+      <button type="button" data-mover="-letra">← letra</button>
+      <button type="button" data-mover="letra">letra →</button>
+      <button type="button" data-mover="-linha">↑ linha</button>
+      <button type="button" data-mover="linha">↓ linha</button>
+      <button type="button" id="conferir">Conferida</button>
+      <button type="button" id="renomear">Trocar pelo digitado</button>
+      <button type="button" id="apagar-acorde">Apagar</button>
+    </div>
+    <div id="folha"></div>
+    <p class="legenda">Sublinhado pontilhado: posição sugerida, ainda não conferida por você. A divisão em sílabas é uma regra de ortografia, não leitura do áudio.</p>
+    <div class="acoes">
+      <button type="button" id="conferir-tudo">Marcar tudo como conferido</button>
+      <button type="button" id="exportar-json">Exportar JSON</button>
+      <button type="button" id="exportar-cho">Exportar ChordPro</button>
+      <button type="button" id="excluir">Excluir cifra</button>
+    </div>
+  </section>
+</main>
+</body>
+</html>
