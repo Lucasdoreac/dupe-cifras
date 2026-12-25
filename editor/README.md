@@ -134,11 +134,13 @@ Nenhum arquivo de áudio ou vídeo fica no repositório nem no que o Pages serve
 MP4 dos sinais de `sintese.js` numa pasta temporária (precisa do `ffmpeg`), que o teste apaga no fim.
 
 ## Avaliação de 25/12/2026
-Medido no Mac, só com material sintético:
-- 28/28 testes unitários; 194/194 no Chrome sem tela em 390 e 1280 px (uma rodada normal e uma com as abas
-  escondidas); no servidor estático do Python, cifrador 60/60 e catálogo 48/48.
-- Com a CPU do Chrome 20x mais lenta, os 12 casos passaram em execuções separadas, não numa rodada única: o
-  navegador sem tela era encerrado por algo de fora do teste (morreu também parado, aos 32 s, sem teste nenhum).
+Medido só com material sintético, no código de `a47dc34`:
+- CI (Linux, Chrome sem tela): 32/32 testes unitários e 206/206 no navegador, numa rodada única.
+- Mac, Chrome sem tela, 390 e 1280 px: todos os casos passaram, com abas visíveis e escondidas, **em grupos**; no
+  servidor estático do Python, cifrador 60/60 e catálogo 48/48. A biblioteca também foi usada pelo caminho real
+  (comando, servidor Python, pasta do repositório).
+- O navegador sem tela do Mac era encerrado por algo de fora do teste (morreu também parado, aos 32 s), por isso a
+  rodada única fica com a CI. Com a CPU 20x mais lenta (antes da biblioteca), os casos passaram separados.
 - Privacidade no endereço dividido: nada legível, nem senha, chave ou áudio no armazenamento; senha errada e
   conteúdo adulterado não alteram o guardado. Dois defeitos plantados de propósito (gravar sem cifra; trancar sem
   limpar a tela) foram pegos pelo teste.
