@@ -1,7 +1,7 @@
 name: Testes do editor
 on:
   pull_request:
-    paths: ['editor/**', 'index.html', 'estilo.css', '.github/workflows/editor.yml']
+    paths: ['editor/**', 'index.html', 'estilo.css', 'desenhos.js', 'tocar.js', 'm/**', '.github/workflows/editor.yml']
 permissions:
   contents: read
 jobs:
@@ -12,7 +12,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: node --test editor/core.test.mjs editor/analise.test.mjs editor/cofre.test.mjs editor/biblioteca.test.mjs
+      - run: node --test editor/core.test.mjs editor/analise.test.mjs editor/cofre.test.mjs editor/biblioteca.test.mjs editor/servidor.test.mjs
   navegador:
     runs-on: ubuntu-latest
     steps:

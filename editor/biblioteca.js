@@ -48,11 +48,11 @@ export async function obter(link, pagina, { sinal, progresso, prazo = LIMITE.ms 
     if (sinal.aborted) repassar();
     progresso('Buscando na sua biblioteca', null);
     const lista = await buscar(new URL('manifesto.json', pasta(pagina)));
-    if (!lista.ok) throw new Error('A biblioteca ainda não tem lista. Adicione um arquivo com editor/biblioteca-cli.mjs.');
+    if (!lista.ok) throw new Error('Este servidor não tem a biblioteca. Abra a página com node editor/servidor.mjs.');
     const item = itens(await lista.json()).find(i => new URL(i.arquivo, pasta(pagina)).href === new URL(link).href);
     if (!item) throw new Error('Este link não está na lista da sua biblioteca. Nada foi buscado.');
     const resposta = await buscar(new URL(item.arquivo, pasta(pagina)));
-    if (!resposta.ok) throw new Error('O arquivo desta entrada não está mais lá. Adicione de novo à biblioteca.');
+    if (!resposta.ok) throw new Error('O arquivo desta entrada mudou ou não está mais lá. Adicione de novo à biblioteca.');
     const partes = [];
     let lidos = 0;
     for (const leitor = resposta.body.getReader(); ;) {

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { mkdtemp, writeFile, readFile, readdir, rm, lstat } from 'node:fs/promises';
+import { mkdtemp, writeFile, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { disponivel, daBiblioteca, itens, obter } from './biblioteca.js';
@@ -42,10 +42,11 @@ test('adicionar, buscar e remover sem tocar no original', async t => {
   let adulterado = false, parado = false;
   const servidor = http.createServer(async (req, res) => {
     const nome = new URL(req.url, 'http://x').pathname.replace('/editor/biblioteca/', '');
+    const origem = nome === 'manifesto.json' ? join(pasta, nome) : original;
     pedidos.push(nome);
     if (parado && nome !== 'manifesto.json') return res.writeHead(200).write('b');
     try {
-      const corpo = adulterado && nome !== 'manifesto.json' ? Buffer.alloc(conteudo.length) : await readFile(join(pasta, nome));
+      const corpo = adulterado && nome !== 'manifesto.json' ? Buffer.alloc(conteudo.length) : await readFile(origem);
       res.writeHead(200).end(corpo);
     } catch { res.writeHead(404).end(); }
   });
@@ -54,11 +55,11 @@ test('adicionar, buscar e remover sem tocar no original', async t => {
   const pagina = `http://127.0.0.1:${servidor.address().port}/editor/`;
   const pedir = (link, extra) => obter(link, pagina, { sinal: new AbortController().signal, progresso() {}, ...extra });
 
-  await assert.rejects(pedir(`${pagina}biblioteca/x.mp3`), /ainda não tem lista/);
+  await assert.rejects(pedir(`${pagina}biblioteca/x.mp3`), /não tem a biblioteca/);
   const item = await adicionar(pasta, original, 'Ensaio');
   await adicionar(pasta, original, 'Ensaio');
   assert.equal((await listar(pasta)).length, 1);
-  assert.ok((await lstat(join(pasta, item.arquivo))).isSymbolicLink());
+  assert.deepEqual(await readdir(pasta), ['manifesto.json'], 'nada é copiado nem atalhado');
   const link = `${pagina}biblioteca/${item.arquivo}`;
 
   pedidos.length = 0;
@@ -83,6 +84,8 @@ test('adicionar, buscar e remover sem tocar no original', async t => {
   await assert.rejects(pedir(link, { sinal: controle.signal }), { name: 'AbortError' });
   parado = false;
 
+  await assert.rejects(adicionar(pasta, join(tmp, 'nota.txt')), /não encontrado/);
+  await writeFile(join(tmp, 'nota.txt'), 'x');
   await assert.rejects(adicionar(pasta, join(tmp, 'nota.txt')), /Formato não aceito/);
   await remover(pasta, item.id);
   assert.deepEqual(await listar(pasta), []);

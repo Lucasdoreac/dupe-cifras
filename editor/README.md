@@ -8,10 +8,16 @@ terceiros nem enviado; o áudio nunca é guardado.
 ## Rodar
 Na raiz do repositório:
 
-    python3 -m http.server 8798 --bind 127.0.0.1
+    node editor/servidor.mjs
 
-Catálogo em http://127.0.0.1:8798/ e cifrador em http://127.0.0.1:8798/editor/. Precisa de servidor porque usa
-módulos JavaScript e um Web Worker.
+Catálogo em http://127.0.0.1:8798/ e cifrador em http://127.0.0.1:8798/editor/ (outra porta: `PORTA=`). Precisa de
+servidor porque usa módulos JavaScript e um Web Worker. **Não sirva este repositório com `python3 -m http.server`
+ou parecido:** ele entrega a pasta inteira, inclusive `.git` e arquivos ignorados.
+
+O `servidor.mjs` escuta só em `127.0.0.1`; aceita só `Host` `127.0.0.1` ou `localhost` na porta dele (barra DNS
+rebinding); recusa `Origin` de fora e pedidos vindos de outro site; não tem CORS nem listagem de pasta; entrega só
+o catálogo, as páginas que ele aponta e os arquivos do editor, tudo com `no-store`. Abrir o endereço digitando ou
+por favorito funciona; um link clicado dentro de outro site é recusado.
 
 ## Usar
 1. **Cifrar uma música:** título, link de referência (opcional) e o arquivo. **Gerar rascunho**; dá para cancelar.
@@ -31,22 +37,23 @@ usa isso para a biblioteca abaixo). O arquivo vem do seletor do aparelho, que ta
 instaladas nele, ou da sua biblioteca. Use arquivos que você tem o direito de usar.
 
 ## Biblioteca própria: entrada só com o link
-Vale **somente neste computador** (`localhost`, `127.0.0.1`). Você autoriza cada arquivo uma vez:
+Vale **somente neste computador** e com o `servidor.mjs`. Você autoriza cada arquivo uma vez:
 
     node editor/biblioteca-cli.mjs adicionar /caminho/musica.mp3 "Título"   # imprime o link
     node editor/biblioteca-cli.mjs listar
     node editor/biblioteca-cli.mjs remover ID
 
 Depois é colar o link em **Link de referência** e **Gerar rascunho**, sem escolher arquivo. A página lê a lista,
-baixa só aquele arquivo para a memória, confere tamanho e SHA-256, analisa e descarta. Nenhum MP3 é criado.
+busca só aquele arquivo para a memória, analisa e descarta. Nenhum MP3 é criado.
 
-- A biblioteca é a pasta `editor/biblioteca/`, **fora do git**: um atalho para cada original e o `manifesto.json`.
-  Nada é copiado, alterado ou apagado nos originais. Se o original mudar ou sair do lugar, adicione de novo.
-- Só entram na busca os nomes do manifesto, derivados do conteúdo. Link de fora, caminho que sai da pasta, outra
-  porta ou item fora da lista dão erro e nada é baixado.
-- Os endereços impressos supõem o servidor em `http://127.0.0.1:8798/`; para outro, use `ENDERECO=`.
-- Enquanto o servidor local roda, outros programas deste computador também leem essa pasta, e um site malicioso
-  poderia tentar com truque de DNS, que o `http.server` do Python não barra. Ligue o servidor só quando for usar.
+- A biblioteca é só uma lista (`~/.dupe-cifrador/manifesto.json`, fora do repositório, permissão só sua) com o lugar,
+  o tamanho e o SHA-256 de cada original. Nada é copiado, atalhado, alterado ou apagado. `BIBLIOTECA=` muda a pasta.
+- Antes de entregar, o servidor confere que é um arquivo comum, no mesmo lugar, com o mesmo tamanho e SHA-256, e
+  envia exatamente os bytes conferidos. Atalho no lugar do original, conteúdo trocado ou arquivo movido: recusa.
+  A página confere de novo o que recebeu. Se você mudou o arquivo de propósito, adicione outra vez.
+- O caminho no disco nunca vai para o navegador. Link de fora, outra porta ou item fora da lista dão erro.
+- Com o servidor ligado, outros programas e usuários deste computador conseguem pedir a mídia autorizada.
+  Ligue só quando for usar.
 - No GitHub Pages ou em endereço próprio a biblioteca fica desligada: o que estivesse lá seria público.
 - Uma biblioteca **remota** (Drive, nuvem) exigiria um adaptador com a API oficial e a sua autorização. Não foi
   criado: não há token, escopo OAuth, servidor público nem integração nova.
@@ -114,14 +121,14 @@ Gera `public/` e `wrangler.jsonc` para um Worker só de arquivos estáticos, **s
 para ele saem). Não publica nada. Falta validar com o `wrangler`.
 
 ## Testar
-    node --test editor/core.test.mjs editor/analise.test.mjs editor/cofre.test.mjs editor/biblioteca.test.mjs
+    node --test editor/core.test.mjs editor/analise.test.mjs editor/cofre.test.mjs editor/biblioteca.test.mjs editor/servidor.test.mjs
     node editor/e2e.mjs       # Chrome em CDP (padrão http://127.0.0.1:9222); contextos descartáveis
     node editor/safari.mjs    # macOS, "Permitir Automação Remota" ligado no Safari
 
 O teste de navegador roda cada caso num contexto próprio, com prazo, e espera o efeito real, sem pausas fixas.
 Opções: `CASO=catálogo` roda só os casos com esse texto; `LENTO=20` atrasa a CPU do Chrome; `ESCONDIDA=1`
 esconde as abas do teste; `PRAZO` é o limite por caso em ms; `SERVIDOR=http://127.0.0.1:8798/` usa um servidor
-de fora (com `CASO=cifrador` ou `CASO=catálogo`). Nenhum teste usa a internet: `github.io`, o "endereço
+já ligado, como o `servidor.mjs` (com `CASO=cifrador` ou `CASO=catálogo`). Nenhum teste usa a internet: `github.io`, o "endereço
 exclusivo" e as fontes do site são respondidos pelo próprio teste.
 
 Para não disputar a janela de ninguém, dá para usar um navegador sem tela:
@@ -134,13 +141,14 @@ Nenhum arquivo de áudio ou vídeo fica no repositório nem no que o Pages serve
 MP4 dos sinais de `sintese.js` numa pasta temporária (precisa do `ffmpeg`), que o teste apaga no fim.
 
 ## Avaliação de 25/12/2026
-Medido só com material sintético, no código de `a47dc34`:
-- CI (Linux, Chrome sem tela): 32/32 testes unitários e 206/206 no navegador, numa rodada única.
-- Mac, Chrome sem tela, 390 e 1280 px: todos os casos passaram, com abas visíveis e escondidas, **em grupos**; no
-  servidor estático do Python, cifrador 60/60 e catálogo 48/48. A biblioteca também foi usada pelo caminho real
-  (comando, servidor Python, pasta do repositório).
-- O navegador sem tela do Mac era encerrado por algo de fora do teste (morreu também parado, aos 32 s), por isso a
-  rodada única fica com a CI. Com a CPU 20x mais lenta (antes da biblioteca), os casos passaram separados.
+Medido só com material sintético (25/12/2026):
+- 37/37 testes unitários, 5 deles do servidor (Host e Origin de fora, cross-site, pasta, `.git`, arquivo ignorado,
+  travessia, atalho, FIFO, conteúdo trocado, limite). Dois defeitos plantados (não conferir Host/Origin; não conferir
+  o hash) foram pegos.
+- Mac, Chrome sem tela contra o `servidor.mjs`: cifrador 73/73, catálogo 48/48 e biblioteca 16/16, incluindo um
+  pedido real de outra origem, recusado. Os demais casos não mudaram; a rodada completa fica com a CI do PR.
+- Com a CPU 20x mais lenta (antes da biblioteca), os casos passaram separados. O navegador sem tela do Mac era
+  encerrado por algo de fora do teste (morreu também parado, aos 32 s).
 - Privacidade no endereço dividido: nada legível, nem senha, chave ou áudio no armazenamento; senha errada e
   conteúdo adulterado não alteram o guardado. Dois defeitos plantados de propósito (gravar sem cifra; trancar sem
   limpar a tela) foram pegos pelo teste.

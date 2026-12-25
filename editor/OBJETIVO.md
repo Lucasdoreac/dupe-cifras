@@ -3,7 +3,8 @@ Cifrador: a pessoa chega com o link de referência e o próprio arquivo de áudi
 acordes editável, corrige, e a cifra fica no catálogo dela, pesquisável e reeditável. Definido pelo Hako em
 25/12/2026 (16h17, 16h18 e 16h27). O áudio nunca é guardado nem baixado de terceiros.
 Depois, no mesmo dia, o Hako pediu entrada só pelo link, com o arquivo obtido sozinho. Vale para a biblioteca própria,
-neste computador, com arquivos que o dono autorizou; link de outros sites continua sendo só referência.
+neste computador, com arquivos que o dono autorizou; link de outros sites continua sendo só referência. Quem entrega a
+mídia é o `servidor.mjs`, que só ouve em `127.0.0.1` e confere o arquivo antes (revisão do Dot, 25/12, 18h).
 
 ## Referência
 O próprio site Cifras de DUPÊ (`../estilo.css`), aprovado pelo Hako: folheto de cordel, capa amarela,
