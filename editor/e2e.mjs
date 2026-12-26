@@ -867,6 +867,70 @@ try {
     }
   });
 
+  for (const largura of [1280, 390]) await caso(`recuperação ${largura} px`, async () => {
+    const pasta = join(TMP_CASO, 'biblioteca');
+    const item = await adicionar(pasta, join(FIXTURES, 'acordes.mp3'), 'Ensaio sem Servidor');
+    let local = await iniciar({ raiz: SITE, pasta, porta: 0 });
+    const { port: porta } = local.address();
+    const desligar = () => new Promise(r => { local.closeAllConnections(); local.close(() => r()); });
+    const apontar = largura < 600 ? tocar : clicar;
+    try {
+      const pagina = `http://127.0.0.1:${porta}/editor/`;
+      locais.push(`http://127.0.0.1:${porta}/`);
+      const alvo = await novaAba(largura, CONTADORES);
+      await cdp('Fetch.enable', { patterns: [{ urlPattern: 'https://*' }] });
+      await navegar(pagina);
+      await marcado('tudo');
+      await digitar('#c-link', `${pagina}biblioteca/${item.arquivo}`);
+      await gerar(null, apontar);
+      await digitar('#letra', 'A janela amarela abriu cedo\nO guarda-chuva dorme quieto');
+      await apontar('#usar-letra');
+      for (const [verso, pos] of [[1, 2], [1, 8], [2, 2], [2, 8]]) {
+        const primeira = await ev(`[...document.querySelectorAll('#folha .verso:nth-child(${verso}) .silaba')].map(s=>Number(s.dataset.pos)).find(p=>p>=${pos})`);
+        await apontar(silaba(verso, primeira));
+      }
+      const posto = JSON.stringify((await aberta()).linhas);
+      if (process.env.CAPTURAS) {
+        const foto = await cdp('Page.captureScreenshot', { captureBeyondViewport: true });
+        await writeFile(join(process.env.CAPTURAS, `recuperacao-${largura}.png`), Buffer.from(foto.data, 'base64'));
+      }
+      conferir('acordes pousados nas sílabas da letra inventada', await naFolha() === 'C G Am F' && !(await desalinhados()).length, [await acordes(), await desalinhados()]);
+      await recarregar();
+      conferir('recarregar mantém cada acorde na mesma sílaba', JSON.stringify((await aberta()).linhas) === posto && !(await desalinhados()).length, [await acordes(), await desalinhados()]);
+
+      // Servidor desligado com a página aberta.
+      await desligar();
+      const antesDosErros = erros.length;
+      await ev(`document.querySelector('#folha .acorde').focus()`);
+      await tecla('ArrowRight');
+      const semServidor = JSON.stringify((await aberta()).linhas);
+      conferir('sem servidor: mover acorde continua e fica salvo', semServidor !== posto && !(await desalinhados()).length, await acordes());
+      await apontar('#exportar-json');
+      await chegaram(['ensaio-sem-servidor.json']);
+      conferir('sem servidor: exportar funciona e leva as posições', JSON.stringify(JSON.parse(await readFile(join(TMP_CASO, 'ensaio-sem-servidor.json'), 'utf8')).musicas[0].linhas) === semServidor);
+      await digitar('#c-link', `${pagina}biblioteca/${item.arquivo}`);
+      const peloLink = await gerar(null, apontar);
+      conferir('sem servidor: o link avisa para ligar o servidor', /servidor local está ligado/.test(peloLink), peloLink);
+      await digitar('#c-link', '');
+      const peloArquivo = await gerar(join(FIXTURES, 'acordes.mp3'), apontar);
+      conferir('sem servidor: o arquivo escolhido avisa que a análise não carregou', /servidor/.test(peloArquivo), peloArquivo);
+      conferir('sem servidor: a cifra e o catálogo ficam como estavam', JSON.stringify((await aberta()).linhas) === semServidor && (await banco()).musicas.length === 1);
+      erros.splice(antesDosErros);  // as falhas de conexão esperadas aparecem no console
+
+      local = await iniciar({ raiz: SITE, pasta, porta });
+      await recarregar();
+      conferir('servidor de volta: recarregar traz a edição feita sem ele', JSON.stringify((await aberta()).linhas) === semServidor && !(await desalinhados()).length, await acordes());
+      await apontar('#apagar-dados');
+      conferir('apagar esvazia o navegador', (await guardado()) === null);
+      await importar('ensaio-sem-servidor.json');
+      await marcado('tudo');
+      conferir('restaurar o arquivo exportado devolve cada acorde na sua sílaba', JSON.stringify((await banco()).musicas[0].linhas) === semServidor, await banco());
+      await fechar(alvo);
+    } finally {
+      if (local.listening) await desligar();
+    }
+  });
+
   await caso('falhas de armazenamento', async () => {
   let alvo = await novaAba(1280, `Storage.prototype.getItem = Storage.prototype.setItem = () => { throw new DOMException('bloqueado', 'SecurityError') }`);
   await clicar('#nova');

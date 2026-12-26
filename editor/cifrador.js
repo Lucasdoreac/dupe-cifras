@@ -63,7 +63,7 @@ function noWorker(mono, sinal, progresso) {
       else if (data.erro) falha(new Error(data.erro));
       else progresso('Analisando os acordes', data.progresso);
     };
-    worker.onerror = () => falha(new Error('A análise falhou neste navegador.'));
+    worker.onerror = () => falha(new Error('A análise não carregou. Confira se o servidor local está ligado (ou se há internet), recarregue a página e tente de novo.'));
     worker.postMessage(mono, [mono.buffer]);
   }), sinal).finally(() => worker.terminate());
 }

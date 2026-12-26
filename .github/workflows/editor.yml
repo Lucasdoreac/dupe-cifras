@@ -28,3 +28,19 @@ jobs:
             --host-resolver-rules="MAP * ~NOTFOUND, EXCLUDE 127.0.0.1" about:blank > "$RUNNER_TEMP/chrome.log" 2>&1 &
           for i in $(seq 30); do curl -sf http://127.0.0.1:9222/json/version > /dev/null && break; sleep 1; done
       - run: timeout 600 node editor/e2e.mjs
+  safari:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: ffmpeg para gerar as mídias de teste
+        run: command -v ffmpeg || brew install --quiet ffmpeg
+      - name: Safari com automação remota
+        run: sudo safaridriver --enable
+      - name: Safari, janela larga
+        run: node editor/safari.mjs
+      - name: Safari, janela estreita
+        run: LARGURA=390 node editor/safari.mjs

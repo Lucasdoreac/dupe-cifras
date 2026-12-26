@@ -25,9 +25,9 @@
     <h2 id="t-cifrar">Cifrar uma música</h2>
     <form id="cifrador" novalidate>
       <label>Título <input id="c-titulo" autocomplete="off"></label>
-      <label>Link de referência (opcional) <input id="c-link" type="url" inputmode="url" autocomplete="off" placeholder="https://" aria-describedby="c-ajuda"></label>
+      <label>Link da música (opcional) <input id="c-link" type="url" inputmode="url" autocomplete="off" placeholder="https://" aria-describedby="c-ajuda"></label>
       <label class="largo">Arquivo de áudio ou vídeo <input type="file" id="c-arquivo" accept="audio/*,video/*" aria-describedby="c-ajuda"></label>
-      <p id="c-ajuda" class="largo">De YouTube e de outros sites, o link só é guardado e aberto à parte: esta página não baixa o áudio. Escolha um arquivo que você tem o direito de usar, do aparelho ou de uma pasta da nuvem que apareça no seletor. Só neste computador, o link de um arquivo da sua biblioteca é buscado sozinho. Até 15 minutos.</p>
+      <p id="c-ajuda" class="largo">Escolha um arquivo que você tem o direito de usar, do aparelho ou de uma pasta da nuvem. Ou, neste computador, cole o link de um arquivo da sua biblioteca e deixe o campo de arquivo vazio. Link do YouTube ou de outro site fica só como referência: o áudio não é baixado. Até 15 minutos.</p>
       <div class="acoes">
         <button type="submit" id="c-gerar">Gerar rascunho</button>
         <button type="button" id="c-cancelar" hidden>Cancelar</button>

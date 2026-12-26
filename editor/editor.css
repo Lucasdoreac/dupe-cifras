@@ -77,3 +77,5 @@ summary { cursor: pointer; font-weight: 700; min-height: 2rem }
 .solta .cordas { width: 0; flex-wrap: nowrap; white-space: nowrap }
 .alvo .silaba { outline: 3px dashed var(--acorde) }
 @media (pointer: coarse) { .acorde { min-height: 2.5rem; min-width: 2.5rem } .silaba { min-height: 2.5rem } }
+/* Parágrafo só com um botão escondido não deixa vão. */
+p:has(> button[hidden]:only-child) { display: none }
