@@ -13,5 +13,6 @@ das músicas nem fontes carregadas de terceiros (aqui a fonte é a do sistema qu
 
 ## Estado da verificação (25/12/2026)
 Detector: 0 problemas no cifrador e no catálogo (um aviso de linha órfã no rodapé público, anterior a esta
-mudança). Telas lidas no Chrome em 390 e 1280 px. Júri às cegas: não rodado (pede um agente extra, que não foi
+mudança). Telas lidas no Chrome em 390 e 1280 px. Detector e leitura repetidos depois do ajuste no texto do link (25/12, fim do dia).
+Safari 27.2 na CI, janela larga e estreita (só comportamento, telas não lidas). Júri às cegas: não rodado (pede um agente extra, que não foi
 pedido). Escolha do Hako: pendente.

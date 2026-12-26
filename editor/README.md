@@ -115,6 +115,24 @@ cifrado pode tentar adivinhar a senha com calma, então use uma frase longa. **S
 recuperação.** A exportação sai **sem cifra**: guarde o arquivo como privado. **Apagar meus dados** remove as duas
 chaves `cifras-local:v1` e mais nada. Para isolamento de verdade, use endereço próprio.
 
+## Recuperação e uso sem servidor
+Provado nos testes, com a página já aberta e o `servidor.mjs` desligado:
+
+| Continua | Só com o servidor de volta |
+|---|---|
+| editar e mover acordes | gerar rascunho (por link ou por arquivo) |
+| salvar no navegador | recarregar ou abrir o catálogo e o editor |
+| exportar | |
+
+Ligando de novo e recarregando, volta o que estava salvo, inclusive o editado sem ele; **Importar ou restaurar**
+com a cópia exportada devolve cada acorde na sua sílaba. Não há service worker: a página não abre sem o servidor
+local (ou, publicada, sem internet). Sem internet e com o servidor local, funciona.
+
+**O que se perde:** em "Só nesta aba", recarregar ou fechar descarta (o navegador avisa); limpar os dados do
+navegador apaga tudo; no Safari, o que um site guardou é apagado após sete dias de uso do navegador sem interação
+com ele ([regra do WebKit](https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/)). A cópia
+exportada é a única reserva.
+
 ## Publicar em endereço próprio (só quando autorizado)
     node editor/pacote.mjs https://cifras.SUA-CONTA.workers.dev PASTA_VAZIA
 Gera `public/` e `wrangler.jsonc` para um Worker só de arquivos estáticos, **sem** o catálogo público (os links
@@ -123,7 +141,7 @@ para ele saem). Não publica nada. Falta validar com o `wrangler`.
 ## Testar
     node --test editor/core.test.mjs editor/analise.test.mjs editor/cofre.test.mjs editor/biblioteca.test.mjs editor/servidor.test.mjs
     node editor/e2e.mjs       # Chrome em CDP (padrão http://127.0.0.1:9222); contextos descartáveis
-    node editor/safari.mjs    # macOS, "Permitir Automação Remota" ligado no Safari
+    node editor/safari.mjs    # macOS, "Permitir Automação Remota"; abre janela na frente. A CI roda num macOS
 
 O teste de navegador roda cada caso num contexto próprio, com prazo, e espera o efeito real, sem pausas fixas.
 Opções: `CASO=catálogo` roda só os casos com esse texto; `LENTO=20` atrasa a CPU do Chrome; `ESCONDIDA=1`
@@ -141,19 +159,17 @@ Nenhum arquivo de áudio ou vídeo fica no repositório nem no que o Pages serve
 MP4 dos sinais de `sintese.js` numa pasta temporária (precisa do `ffmpeg`), que o teste apaga no fim.
 
 ## Avaliação de 25/12/2026
-Medido só com material sintético (25/12/2026):
+Medido só com material sintético (25/12/2026), no código de `9c0d6cf`, na CI do PR:
 - 37/37 testes unitários, 5 deles do servidor (Host e Origin de fora, cross-site, pasta, `.git`, arquivo ignorado,
   travessia, atalho, FIFO, conteúdo trocado, limite). Dois defeitos plantados (não conferir Host/Origin; não conferir
   o hash) foram pegos.
-- Mac, Chrome sem tela contra o `servidor.mjs`: cifrador 73/73, catálogo 48/48 e biblioteca 16/16, incluindo um
-  pedido real de outra origem, recusado.
-- CI em `ed2d492`: 37/37 unitários e 208/208 no navegador, numa rodada única.
-- Com a CPU 20x mais lenta (antes da biblioteca), os casos passaram separados. O navegador sem tela do Mac era
-  encerrado por algo de fora do teste (morreu também parado, aos 32 s).
+- Chrome sem tela (Linux), 390 e 1280 px: 228/228.
+- **Safari 27.2 (macOS), 25/25 em 1083 e em 373 px de largura**, entrando por `biblioteca-cli.mjs` e
+  `servidor.mjs`: link, letra inventada, posições, recarga, servidor desligado e de volta, catálogo e restauração.
+- Com a CPU do Chrome 20x mais lenta (antes da biblioteca), os casos passaram separados.
 - Privacidade no endereço dividido: nada legível, nem senha, chave ou áudio no armazenamento; senha errada e
   conteúdo adulterado não alteram o guardado. Dois defeitos plantados de propósito (gravar sem cifra; trancar sem
   limpar a tela) foram pegos pelo teste.
-- O Safari 27.3 passou 15/15 **antes** do cofre e **não foi repetido depois**.
 - Coberto de ponta a ponta: link + arquivo → rascunho → letra → correção e transposição → guardar → busca do
   catálogo → reabrir → marcar conferida → voltar; MP3, MP4, WAV; silêncio, ruído, arquivo que não é mídia, vazio,
   vídeo sem som, longo demais, cancelamento, tempo limite; nada de áudio persistido.
@@ -164,9 +180,10 @@ Medido só com material sintético (25/12/2026):
   (hipótese: a deslizada com inércia consumia o toque).
 
 ## Limites
-- Falta testar com música real, em celular de verdade, no Firefox, com leitor de tela e o cofre no Safari.
-- No Safari os controles são acionados por script e o arquivo é posto no campo por script: seletor, mouse e toque
-  reais nele não foram testados.
+- Falta testar com música real, em celular de verdade (inclusive Safari do iPhone), no Firefox, com leitor de tela
+  e o cofre no Safari.
+- No Safari os controles são acionados por script, o arquivo é posto no campo por script e o download é
+  interceptado: seletor, mouse, teclado, toque e download reais nele não foram testados.
 - O `?` de incerteza não vai para o ChordPro (vai no JSON).
 - Cada sílaba é uma parada de Tab, o que cansa em música longa.
 - Não funciona sem internet depois de publicado.
