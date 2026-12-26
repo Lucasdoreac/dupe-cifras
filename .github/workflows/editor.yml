@@ -1,0 +1,46 @@
+name: Testes do editor
+on:
+  pull_request:
+    paths: ['editor/**', 'index.html', 'estilo.css', 'desenhos.js', 'tocar.js', 'm/**', '.github/workflows/editor.yml']
+permissions:
+  contents: read
+jobs:
+  unitarios:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --test editor/core.test.mjs editor/analise.test.mjs editor/cofre.test.mjs editor/biblioteca.test.mjs editor/servidor.test.mjs
+  navegador:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: ffmpeg para gerar as mídias de teste
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - name: Chrome sem acesso à rede
+        run: |
+          google-chrome --headless=new --remote-debugging-port=9222 --user-data-dir="$RUNNER_TEMP/perfil" \
+            --host-resolver-rules="MAP * ~NOTFOUND, EXCLUDE 127.0.0.1" about:blank > "$RUNNER_TEMP/chrome.log" 2>&1 &
+          for i in $(seq 30); do curl -sf http://127.0.0.1:9222/json/version > /dev/null && break; sleep 1; done
+      - run: timeout 600 node editor/e2e.mjs
+  safari:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: ffmpeg para gerar as mídias de teste
+        run: command -v ffmpeg || brew install --quiet ffmpeg
+      - name: Safari com automação remota
+        run: sudo safaridriver --enable
+      - name: Safari, janela larga
+        run: node editor/safari.mjs
+      - name: Safari, janela estreita
+        run: LARGURA=390 node editor/safari.mjs
