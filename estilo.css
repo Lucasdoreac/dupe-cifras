@@ -47,3 +47,6 @@ footer{border-top:6px solid var(--tinta);max-width:50rem;margin:0 auto;padding:1
 #rolagem{position:fixed;z-index:8;right:.75rem;bottom:.75rem;display:flex;gap:.75rem;align-items:center;padding:.5rem .75rem;background:Canvas;color:CanvasText;border:3px solid currentColor;font-size:.9rem}
 #rolagem button{font:700 1rem system-ui,sans-serif;min-width:5rem;padding:.4rem .8rem;cursor:pointer}
 #rolagem input{width:6rem;vertical-align:middle}
+.palavra{display:inline-block;max-width:100%}.juntos{display:flex}
+.cifra .so{display:flex;flex-wrap:wrap;gap:0 .75rem}.cifra .so b{color:var(--acorde)}.cifra .so b.d{color:var(--duvida);text-decoration:underline dotted}
+.cifra .nota{color:var(--fraco);margin-bottom:1.25rem}.fonte{margin:.5rem 0 0}
