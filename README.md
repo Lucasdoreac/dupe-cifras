@@ -20,3 +20,6 @@ A letra vem das fichas do Cifrador; não se edita nas páginas. Para atualizar e
     CIFRADOR=PASTA_DO_CIFRADOR node --test testes/letras.test.mjs
 
 Sem `CIFRADOR`, o teste compara cada página com `letras.json`, que guarda contagem e SHA-256 de letra e acordes.
+
+## Endereço canônico (27/12/2026)
+O catálogo, editor e novas contribuições pertencem ao único produto Cifrador. As 150 URLs históricas e o índice redirecionam para a ficha correspondente em https://lucasdoreac.github.io/cifrador/?artista=dupe. O HTML anterior fica como fallback histórico; não é fonte de novas edições. A lista de migração está em ferramentas/mapa-legado.json.
