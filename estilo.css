@@ -50,3 +50,8 @@ footer{border-top:6px solid var(--tinta);max-width:50rem;margin:0 auto;padding:1
 .palavra{display:inline-block;max-width:100%}.juntos{display:flex}
 .cifra .so{display:flex;flex-wrap:wrap;gap:0 .75rem}.cifra .so b{color:var(--acorde)}.cifra .so b.d{color:var(--duvida);text-decoration:underline dotted}
 .cifra .nota{color:var(--fraco);margin-bottom:1.25rem}.fonte{margin:.5rem 0 0}
+
+.atalhos{max-width:50rem;margin:0 auto;padding:.75rem 1rem;flex-wrap:wrap;justify-content:flex-start;align-items:center;gap:.75rem 1.5rem}
+main .atalhos{padding-inline:0}
+.atalhos a,.destaque{min-height:44px;overflow-wrap:anywhere}
+.destaque{display:inline-block;background:#f6d24a;color:#17130f;border:2px solid currentColor;padding:.6rem 1rem;font-weight:700}
