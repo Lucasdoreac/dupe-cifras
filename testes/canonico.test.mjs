@@ -10,6 +10,10 @@ test('150 endereços históricos e índice apontam ao único Cifrador',()=>{
  for(const f of ['index.html',...paginas]){
    const u=mapa[f];assert.ok(u?.startsWith('https://lucasdoreac.github.io/cifrador/'));
    const s=readFileSync(f,'utf8');assert.ok(s.includes('<link rel="canonical" href="'+u+'">'),f);
+   if(f==='index.html'){
+     assert.ok(s.includes('<a href="'+u+'">Abrir versão atualizada no Cifrador</a>'));
+     continue;
+   }
    assert.ok(s.includes('<meta http-equiv="refresh" content="0;url='+u+'">'),f);
    assert.ok(s.includes('Abrir versão atualizada no Cifrador'),f);
  }
